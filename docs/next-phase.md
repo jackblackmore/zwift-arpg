@@ -41,18 +41,20 @@ numbers in `src/data/proto.js`), ride it, then port what works to the main game 
   drives movement speed, attack speed and how fast the Dash comes back.**
 - **A wide auto-swinging arc** in front, the hero turning to face the best target. The swing is big enough that facing never
   matters to the player.
-- **Dash is a button, not automatic** (owner's call after the first play, Dec 2026: the automatic dash every couple of seconds made
-  the hero spike about between targets). Press it and the hero leaps at a target out of reach (archers and elites first), landing
-  with an area hit.
-- **Ranged enemies** are handled by: the Dash leaping to them first; them walking in to medium range rather than kiting; their
+- **Dash is a button, not automatic** (owner's calls after the first play, Dec 2026: the automatic dash every couple of seconds made
+  the hero spike about between targets, and a leap all the way to a far target felt wrong). Press it and the hero bursts a **fixed
+  short distance** toward a target (archers and elites first), straight through anything in the way, cutting what it passes. A
+  close enemy is dashed *through*, so you come out behind it; a far one is only closed on.
+- **Ranged enemies** are handled by: the Dash closing on them first; them walking in to medium range rather than kiting; their
   big shots telegraphed (Dash or Ward); gems that give melee reach (a travelling sword wave, a thrown shield) as build options.
 - **Ranged builds come later** as Main gems (the Main gem already defines the build); the game still does all moving and aiming.
 
 ### Defence: two buttons, both non-directional
 
-- **Dash doubles as the dodge:** big telegraphs are **marked on the floor** (a red area that fills, then hits). If one is on the
-  hero, Dash rolls out of it (the game picks the direction); otherwise it leaps at a target. Both are invulnerable. **One cooldown
-  for both** is the point: spend the Dash to get at an archer and you have no dodge for a few seconds, so Ward is the backup.
+- **Dash doubles as the dodge:** big telegraphs are **marked on the floor** (a red area that fills, then hits). With one on the
+  hero, Dash goes toward the nearest enemy (usually the one slamming), through it and out of the red. It's the same move either
+  way, and you can't be hit during it. **One cooldown for both** is the point: spend the Dash on an archer and you have no dodge
+  for a few seconds, so Ward is the backup.
 - **Ward:** press to raise a **bubble** round the hero for about a second. It soaks everything, from every side. A longer cooldown
   than Dash.
 - **Either button answers any big telegraph.** Never more than one to react to at a time.
@@ -88,7 +90,7 @@ numbers in `src/data/proto.js`), ride it, then port what works to the main game 
 
 | Kept | Changed | Dropped |
 |---|---|---|
-| `src/data/` and the balance tools; gems, supports, the tree, items, drops; saves; input and RIDE plumbing; KayKit characters; the dungeon generator, room roles, junctions | Melee strike becomes a wide arc with automatic dash; packs become waves from every side; rooms bigger and more open; autopilot chases and dashes instead of standing at reach | The Knight's Shield (block, parry, posture), Roll replaced by Dash, the telegraph colour scheme (one floor telegraph colour, Dash or Ward), hazards you avoid by moving (poison pools, melee-range death blasts become floor telegraphs) |
+| `src/data/` and the balance tools; gems, supports, the tree, items, drops; saves; input and RIDE plumbing; KayKit characters; the dungeon generator, room roles, junctions | Melee strike becomes a wide arc plus a Dash button; packs become waves from every side; rooms bigger and more open; autopilot chases and dashes instead of standing at reach | The Knight's Shield (block, parry, posture), Roll replaced by Dash, the telegraph colour scheme (one floor telegraph colour, Dash or Ward), hazards you avoid by moving (poison pools, melee-range death blasts become floor telegraphs) |
 
 ## Still to decide
 
@@ -106,7 +108,7 @@ One level in its own page, so the main game is untouched. It has:
 - the run setup screen (length, three modifiers)
 - a straight line of rooms and corridors built from the dungeon pieces
 - waves through the far door, from behind and out of the floor
-- the knight's arc swing and the Dash button (leap in, or roll out of a slam)
+- the knight's arc swing and the Dash button (a short burst toward an enemy, through it if it's close)
 - archers, runners and a brute elite whose slam is a floor telegraph
 - Dash and Ward
 - power from keys or a slider driving speed, Surge, a treasure-monster event and a cursed shrine

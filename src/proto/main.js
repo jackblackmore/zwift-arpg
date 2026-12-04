@@ -1,5 +1,5 @@
 // Next-phase prototype (/proto/, docs/next-phase.md): one run, room by room. The game moves and aims the hero; the rider sets
-// power (effort → speed, swing rate, dash rate, Surge) and presses Dash (leap in, or roll out of a red floor slam) or Ward.
+// power (effort → speed, swing rate, dash rate, Surge) and presses Dash (a short burst toward an enemy, through it if it's close) or Ward.
 // Self-contained on purpose: it shares rendering, models, fx and sound with the main game but none of its game code.
 // Every gameplay number is in src/data/proto.js.
 import './proto.css';
@@ -52,7 +52,7 @@ function curve(c, f) {
 }
 
 // ---- state ----
-const H = { x: 0, z: 0, face: Math.PI, life: D.hero.life, max: D.hero.life, swingT: 0, swingN: 0, dashCd: 0, dash: null, dodgeT: 0, dvx: 0, dvz: 0,
+const H = { x: 0, z: 0, face: Math.PI, life: D.hero.life, max: D.hero.life, swingT: 0, swingN: 0, dashCd: 0, dash: null,
   wardCd: 0, wardT: 0, surge: D.surge.max, surging: false, lock: 0, m: null };
 const R = { phase: 'setup', len: 'medium', mods: new Set(), types: [], idx: 0, wave: 0, waveT: 0, loot: {}, lootMul: 1, cnt: 1, dmg: 1, spd: 1, kills: 0, t: 0, ev: null, clearT: 0, endT: 0 };
 let E = [], shots = [], teles = [], drops = [], corpses = [];
@@ -93,7 +93,7 @@ function startRun(len, mods) {
   E = []; shots = []; teles = []; drops = []; corpses = [];
   layout(R.types.length); buildLevel(scene);
   if (!H.m) heroModel();
-  Object.assign(H, { x: LV.start.x, z: LV.start.z, face: Math.PI, life: H.max, swingT: 0, dashCd: 0, dash: null, dodgeT: 0, wardCd: 0, wardT: 0, surge: D.surge.max, lock: 0 });
+  Object.assign(H, { x: LV.start.x, z: LV.start.z, face: Math.PI, life: H.max, swingT: 0, dashCd: 0, dash: null, wardCd: 0, wardT: 0, surge: D.surge.max, lock: 0 });
   play(H.m, 'Idle');
   Object.assign(R, { phase: 'walk', idx: 0, wave: 0, waveT: 0, kills: 0, t: 0, ev: null, clearT: 0, endT: 0, loot: { normal: 0, magic: 0, rare: 0, unique: 0 } });
   $('setup').classList.remove('show'); $('end').classList.remove('show');
@@ -138,7 +138,7 @@ function spawnWave() {
 
 function hurtH(dmg, label) {
   if (R.phase !== 'room' && R.phase !== 'walk') return;
-  if (H.dodgeT > 0 || H.dash) { floatT(H.x, 2.4, H.z, 'DODGED', '#ffb060', 13); return; }
+  if (H.dash) { floatT(H.x, 2.4, H.z, 'DODGED', '#ffb060', 13); return; }
   if (H.wardT > 0) { floatT(H.x, 2.4, H.z, 'WARD', '#8ac8ff', 13); SFX.block(); bubble.material.opacity = .6; return; }
   dmg = Math.round(dmg); H.life -= dmg; floatT(H.x, 2.2, H.z, '-' + dmg, '#ff5a4a', label ? 18 : 12); SFX.hurt();
   if (H.life <= 0) { H.life = 0; R.phase = 'dead'; R.endT = 2.2; play(H.m, 'Death_A', { once: true }); }
@@ -181,15 +181,11 @@ function update(dt) {
   buttons(dt);
   let moving = false;
 
-  if (H.dodgeT > 0) { H.dodgeT -= dt; slide(H, H.dvx * dt, H.dvz * dt); }
-  else if (H.dash) { // dashing to a target: land with an area hit
-    const d = stepTo(H, H.dash.x, H.dash.z, D.hero.dash.speed, dt); H.dash.t -= dt;
+  if (H.dash) { // a fixed-length dash: cuts every enemy it passes through once, stops early at a wall
+    const dd = D.hero.dash, ok = slide(H, H.dash.vx * dt, H.dash.vz * dt); H.dash.t -= dt;
     burst(H.x, .6, H.z, 0xffc070, 2, 1.5, .25, 0);
-    if (d < .35 || H.dash.t <= 0) {
-      const dd = D.hero.dash; for (const e of [...E]) if (Math.hypot(e.x - H.x, e.z - H.z) < dd.radius) hitFoe(e, D.hero.swing.dmg * dd.dmg);
-      ringFx(H.x, H.z, dd.radius, 0xffb040, .35); SFX.thud(); flashLight(H.x, H.z, 0xffa040, 2, .25);
-      play(H.m, 'Melee_1H_Attack_Chop', { once: true, speed: 1.6 }); H.lock = .35; H.dash = null;
-    }
+    for (const e of [...E]) if (!H.dash.hit.has(e) && Math.hypot(e.x - H.x, e.z - H.z) < dd.cut) { H.dash.hit.add(e); hitFoe(e, D.hero.swing.dmg * dd.dmg); flashFx(e.x, 1, e.z, 0xffd080, 2, .2); }
+    if (!ok || H.dash.t <= 0) { SFX.thud(); H.dash = null; H.lock = 0; }
   } else if (R.phase === 'walk') {
     const prev = LV.rooms[R.idx - 1], next = room() || null;
     const tgt = prev && H.z > prev.z1 + .5 && Math.abs(H.x) > 1.5 ? prev.far : next ? { x: next.cx, z: next.cz } : LV.exit;
@@ -213,27 +209,23 @@ function update(dt) {
   }
   // hero look
   H.m.g.position.set(H.x, 0, H.z); H.m.g.rotation.y = H.face;
-  if (H.lock <= 0 && H.dodgeT <= 0 && !H.dash) play(H.m, moving ? 'Running_A' : 'Idle', { speed: moving ? clamp(mv, .6, 1.6) : 1 });
+  if (H.lock <= 0 && !H.dash) play(H.m, moving ? 'Running_A' : 'Idle', { speed: moving ? clamp(mv, .6, 1.6) : 1 });
   const wk = Math.max(0, H.wardT / D.hero.ward.time); bubble.position.set(H.x, 1, H.z); bubble.material.opacity = Math.max(wk * .35, bubble.material.opacity - dt * 2); bubble.visible = bubble.material.opacity > .01;
 
   foes(dt); projectiles(dt); slams(dt); loot(dt);
 }
 
 function buttons() {
-  // Dash: roll out of a floor slam if one is on the hero, else leap at the best target in range, else a short roll on the spot.
-  if (inp.dash && H.dashCd <= 0 && !H.dash && H.dodgeT <= 0) {
+  // Dash: a fixed distance toward the best target, straight through whatever is in the way (so it can carry you through an enemy
+  // and out behind it). With a floor slam on the hero it goes toward the nearest enemy, so you dash through the slammer and out.
+  if (inp.dash && H.dashCd <= 0 && !H.dash) {
     const dd = D.hero.dash; H.dashCd = dd.cd; SFX.dash();
     for (const t of teles) if (t.t <= dd.window) t.dodged = true;
-    const th = teles.find(t => Math.hypot(H.x - t.x, H.z - t.z) < t.r + .5), tg = th ? null : leapTarget();
-    if (tg) {
-      const d = dist(H, tg), ux = (tg.x - H.x) / d, uz = (tg.z - H.z) / d;
-      H.dash = { x: tg.x - ux * 1.1, z: tg.z - uz * 1.1, t: .6 }; H.face = Math.atan2(ux, uz); play(H.m, 'Dodge_Forward', { once: true, speed: 1.8 }); H.lock = .3;
-    } else {
-      let ax = -Math.sin(H.face), az = -Math.cos(H.face);
-      if (th) { const dx = H.x - th.x, dz = H.z - th.z, d = Math.hypot(dx, dz); if (d > .3) { ax = dx / d; az = dz / d; } else { const a = rand(0, 6.28); ax = Math.cos(a); az = Math.sin(a); } }
-      H.dodgeT = dd.roll; H.dvx = ax * dd.dist / dd.roll; H.dvz = az * dd.dist / dd.roll;
-      H.face = Math.atan2(ax, az); play(H.m, 'Dodge_Forward', { once: true, speed: 1.5 });
-    }
+    const th = teles.some(t => Math.hypot(H.x - t.x, H.z - t.z) < t.r + .5), tg = th ? nearest() : dashTarget();
+    let ax = Math.sin(H.face), az = Math.cos(H.face);
+    if (tg) { const d = Math.max(.01, dist(H, tg)); ax = (tg.x - H.x) / d; az = (tg.z - H.z) / d; }
+    H.dash = { vx: ax * dd.speed, vz: az * dd.speed, t: dd.dist / dd.speed, hit: new Set() };
+    H.face = Math.atan2(ax, az); play(H.m, 'Dodge_Forward', { once: true, speed: 1.8 }); H.lock = .3;
   }
   if (inp.ward && H.wardCd <= 0) { H.wardT = D.hero.ward.time; H.wardCd = D.hero.ward.cd; bubble.material.opacity = .5; SFX.flask(); play(H.m, 'Melee_Blocking', { once: true }); H.lock = .4; }
   inp.dash = inp.ward = false;
@@ -244,11 +236,16 @@ function pickTarget() {
   for (const e of E) { if (e.rise > 0 || e.k === 'goblin') continue; const s = dist(H, e) - (e.k === 'archer' ? 5 : 0) - (e.d.elite ? 1.5 : 0); if (s < bs) { bs = s; best = e; } }
   return best;
 }
-// The Dash's leap target: archers and elites first, then whatever is furthest in range (closing the gap is the point).
-function leapTarget() {
-  const dd = D.hero.dash; let best = null, bs = -1e9;
-  for (const e of E) { if (e.rise > 0 || e.k === 'goblin') continue; const d = dist(H, e); if (d < dd.min || d > dd.range) continue;
-    const s = (e.k === 'archer' ? 20 : 0) + (e.d.elite ? 10 : 0) + d; if (s > bs) { bs = s; best = e; } }
+// The Dash's aim: archers and elites in range first, then the nearest enemy.
+function dashTarget() {
+  const dd = D.hero.dash; let best = null, bs = 1e9;
+  for (const e of E) { if (e.rise > 0 || e.k === 'goblin') continue; const d = dist(H, e); if (d > dd.range) continue;
+    const s = d - (e.k === 'archer' ? 20 : 0) - (e.d.elite ? 10 : 0); if (s < bs) { bs = s; best = e; } }
+  return best;
+}
+function nearest() {
+  let best = null, bs = 1e9;
+  for (const e of E) { if (e.rise > 0 || e.k === 'goblin') continue; const d = dist(H, e); if (d < bs) { bs = d; best = e; } }
   return best;
 }
 function swing(at) {
