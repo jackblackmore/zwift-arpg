@@ -48,7 +48,7 @@ async function open(path) {
   page.on('console', m => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) errors.push(m.text()); });
   await page.setViewport({ width: 1100, height: 700 });
   await page.goto(`http://localhost:${PORT}${path}`, { waitUntil: 'load' });
-  await page.waitForFunction(() => window.__gal || window.__maps || window.__styleReady || window.__motionReady || window.__sparkReady || window.__lookReady || (window.__proto && window.__proto.ready()) || (window.__dbg && (!window.__dbg.ready || window.__dbg.ready())), { timeout: 20000 });
+  await page.waitForFunction(() => window.__gal || window.__maps || window.__styleReady || window.__motionReady || window.__sparkReady || window.__lookReady || window.__bossReady || (window.__proto && window.__proto.ready()) || (window.__dbg && (!window.__dbg.ready || window.__dbg.ready())), { timeout: 20000 });
   // Loading uses the random stream a varying number of times (models and the map arrive in whatever order the network gives), so
   // restart it once the page is ready: every check then sees the same maps, packs and rolls on every run. The idle page draws none.
   await page.evaluate(() => window.__reseed());
@@ -1882,6 +1882,17 @@ try {
     const weak = runs['pow=0.6&eff=0.3'], strong = runs['pow=1.5&eff=0.8'], ride = runs['ride=rolling&surge=1'];
     check(strong.times.length > weak.times.length && strong.avgPressure < weak.avgPressure, `look: power x effort clears faster (sectors ${weak.times.length} -> ${strong.times.length}, pressure ${weak.avgPressure.toFixed(2)} -> ${strong.avgPressure.toFixed(2)})`);
     check(ride.climbs >= 1 && ride.sprints >= 1, `look: the rolling ride sets off climbs and sprints (${ride.climbs}, ${ride.sprints})`);
+  }
+
+  // ---------- Boss fight (/boss/): holding the interval breaks the shield and hurts the boss; easy riding doesn't ----------
+  for (const qs of ['eff=0.9', 'eff=0.4']) {
+    const { page, errors } = await open(`/boss/?${qs}&pause=1`);
+    const r = await page.evaluate(() => { window.__boss.sim(90); return window.__boss.stats(); });
+    if (qs === 'eff=0.9') check(r.breaks >= 1 && r.hp < .9, `boss ${qs}: the interval breaks the shield and the boss takes damage (${r.breaks} breaks, ${Math.round(r.hp * 100)}% left)`);
+    else check(r.breaks === 0 && r.hp === 1, `boss ${qs}: easy riding doesn't break the shield (${r.breaks} breaks)`);
+    check(errors.length === 0, `boss ${qs}: no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
+    if (process.env.SCREENSHOT && qs === 'eff=0.9') await page.screenshot({ path: process.env.SCREENSHOT.replace(/\.png$/, `-boss.png`) });
+    await page.close();
   }
 
   // ---------- Asset gallery ----------
