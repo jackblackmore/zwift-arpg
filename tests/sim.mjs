@@ -1875,6 +1875,7 @@ try {
       const r = runs[qs] = await page.evaluate(() => { window.__look.sim(150); return window.__look.stats(); });
       check(r.kills > 150 && r.stalls <= (qs.startsWith('pow=0.6') ? 14 : 8), `look ${qs}: the hero keeps clearing (${r.kills} kills, ${r.stalls} stalls in 150 s)`);
       check(r.wall < 300, `look ${qs}: doesn't stick to the walls (${r.wall} frames at the edge)`);
+      check(r.engaged / r.t > .1, `look ${qs}: spends its time in the packs, not looping through empty space (${(r.engaged / r.t * 100).toFixed(0)}% in contact range)`);
       check(errors.length === 0, `look ${qs}: no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
       if (process.env.SCREENSHOT && qs.startsWith('ride')) await page.screenshot({ path: process.env.SCREENSHOT.replace(/\.png$/, `-look.png`) });
       await page.close();

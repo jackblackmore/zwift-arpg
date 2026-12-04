@@ -115,9 +115,9 @@ function spawnWave(n) {
 const pressure = () => mobs.reduce((s, m) => s + (m.hp > 0 ? m.w : 0), 0);
 
 // ---- the hero
-const H = { flow: 1, cap: 0, arcT: 0, ut: 0, x: 0, z: 0, vx: 0, vz: -10, target: null, thru: 0, sinceHit: 0, dashT: 0, dashCd: 0, surgeArc: 0, yaw: Math.PI };
+const H = { flow: 1, cap: 0, arcT: 0, ut: 0, x: 0, z: 0, vx: 0, vz: -10, target: null, thru: 0, sp: 18, sinceHit: 0, dashT: 0, dashCd: 0, surgeArc: 0, yaw: Math.PI };
 const ctl = { eff: +(q.get('eff') ?? .55), pow: +(q.get('pow') ?? 1), surge: q.get('surge') === '1', dash: false, ride: q.get('ride') || '', cam: q.get('cam') || 'fixed' };
-const stats = { t: 0, kills: 0, hits: 0, stalls: 0, passes: 0, wall: 0, overruns: 0, climbs: 0, sprints: 0, pressSum: 0 };
+const stats = { t: 0, kills: 0, hits: 0, stalls: 0, passes: 0, engaged: 0, wall: 0, overruns: 0, climbs: 0, sprints: 0, pressSum: 0 };
 const heroG = new T.Group(); scene.add(heroG);
 const core = sprite(0xffffff, .9), halo = sprite(0x30c8ff, 3, GT, .5), halo2 = sprite(0x1060ff, 8, GT, .14); heroG.add(halo2, halo, core);
 const SPK = 160, spkPos = new Float32Array(SPK * 6), spkCol = new Float32Array(SPK * 6);
@@ -188,7 +188,7 @@ function chooseTarget() {
     if (e.nest) { members.push(e); W = press < .5 ? P_.nestW : 1; cx = e.x * W; cz = e.z * W; }
     else for (const f of mobs) if (f.hp > 0 && f.rise <= 0 && (f.x - e.x) ** 2 + (f.z - e.z) ** 2 < P_.r ** 2) { members.push(f); W += f.w; cx += f.x * f.w; cz += f.z * f.w; }
     cx /= W; cz /= W; const dx = cx - H.x, dz = cz - H.z, d = len(dx, dz) || 1;
-    const s = Math.pow(W, P_.weightPow) / (d + P_.distAdd) * (1 + P_.ahead * (dx * fx + dz * fz) / d) * (d < L.hunt.skipR ? .01 : 1); // packs already close are left to the lightning (taken only if nothing else is left)
+    const s = Math.pow(W, P_.weightPow) / (d + P_.distAdd) * (1 + P_.ahead * (dx * fx + dz * fz) / d) * (d < L.hunt.passR ? .01 : 1); // a pack right under the hero isn't picked (taken only if nothing else is left)
     if (s > bs) { bs = s; best = { members, cx, cz, dPrev: 1e9 }; }
   }
   H.target = best; H.sinceHit = 0; H.thru = 0;
@@ -233,23 +233,29 @@ function step(dt) {
   else { // a stall is no hits for a while without closing in (a long leg across the map isn't one)
     const T_ = H.target, dc = len(T_.cx - H.x, T_.cz - H.z);
     if (H.sinceHit > hu.retarget && dc >= T_.dPrev) { stats.stalls++; chooseTarget(); }
-    else { if (dc < hu.passR || (dc < hu.skipR && dc > T_.dPrev)) { H.thru = hu.through; stats.passes++; } T_.dPrev = dc; }
+    else { if (dc < hu.passR || (T_.closing && dc < hu.skipR && dc > T_.dPrev)) { H.thru = hu.through; stats.passes++; } if (dc < T_.dPrev) T_.closing = true; T_.dPrev = dc; }
   }
-  if (ctl.dash && H.dashCd <= 0) { ctl.dash = false; chooseTarget(); H.dashT = L.dash.time; H.dashCd = L.dash.cd; if (H.target) { const dx = H.target.cx - H.x, dz = H.target.cz - H.z, d = len(dx, dz) || 1; H.vx = dx / d * vmax; H.vz = dz / d * vmax; } burst(H.x, ridgeH(H.x, H.z) + .6, H.z, 0x80e8ff, 24, 8, .4, 1); } else ctl.dash = false;
-  // steer: turn the velocity smoothly towards the target with a gentle weave, pushed softly off the walls, at constant speed
+  if (ctl.dash && H.dashCd <= 0) { ctl.dash = false; chooseTarget(); H.dashT = L.dash.time; H.dashCd = L.dash.cd; if (H.target) { const dx = H.target.cx - H.x, dz = H.target.cz - H.z, d = len(dx, dz) || 1; H.vx = dx / d * vmax; H.vz = dz / d * vmax; H.sp = vmax; } burst(H.x, ridgeH(H.x, H.z) + .6, H.z, 0x80e8ff, 24, 8, .4, 1); } else ctl.dash = false;
+  // steer: turn the velocity smoothly towards the target with a gentle weave, pushed softly off the walls
   let dx = 0, dz = 0; if (H.thru > 0) { dx = H.vx; dz = H.vz; } else if (H.target) { dx = H.target.cx - H.x; dz = H.target.cz - H.z; } else { dx = Math.cos(stats.t * .7) * 15 - H.x; dz = Math.sin(stats.t * 1.1) * 10 - H.z; }
   let d = len(dx, dz) || 1; dx /= d; dz /= d; const wv = H.thru > 0 ? 0 : Math.sin(stats.t * 2) * hu.weave; [dx, dz] = [dx - dz * wv, dz + dx * wv];
   const wx = AX - hu.wall, wz = AZ - hu.wall;
   const ax = H.x + H.vx * .5, az = H.z + H.vz * .5; if (ax < -wx) dx += (-wx - ax) * .5; if (ax > wx) dx -= (ax - wx) * .5; if (az < -wz) dz += (-wz - az) * .5; if (az > wz) dz -= (az - wz) * .5;
   // turn the heading towards the wanted one at a limited rate (rad/s), so even a target straight behind brings it round
   const hd = Math.atan2(H.vz, H.vx), want = Math.atan2(dz, dx), turn = (hu.turn + hu.turnPerEffort * e_) * vmax / (hu.speed + hu.speedPerEffort * e_) * (H.dashT > 0 ? 1.5 : 1) * dt; // speed boosts turn faster too, so the circle stays the same
-  const diff = Math.atan2(Math.sin(want - hd), Math.cos(want - hd)), nh = hd + Math.max(-turn, Math.min(turn, diff)); let sp = vmax;
-  H.vx = Math.cos(nh) * vmax; H.vz = Math.sin(nh) * vmax;
+  // brake into hard turns: a target well off the nose drops the speed, and the turn rate rises as the speed drops (the same grip), so
+  // it makes a tight hairpin at the pack instead of a wide loop through empty space, then accelerates out
+  const diff = Math.atan2(Math.sin(want - hd), Math.cos(want - hd)), B = hu.brake, k = H.thru > 0 ? 0 : Math.max(0, Math.min(1, (Math.abs(diff) - B.from) / (B.full - B.from)));
+  const spWant = vmax * (1 - (1 - B.min) * k); H.sp = Math.min(vmax, H.sp > spWant ? Math.max(spWant, H.sp - B.decel * dt) : Math.min(spWant, H.sp + B.accel * dt));
+  const tr = turn * vmax / Math.max(H.sp, 1), nh = hd + Math.max(-tr, Math.min(tr, diff)); const sp = H.sp;
+  H.vx = Math.cos(nh) * sp; H.vz = Math.sin(nh) * sp;
   const px = H.x, pz = H.z; H.x += H.vx * dt; H.z += H.vz * dt;
   if (Math.abs(H.x) > AX || Math.abs(H.z) > AZ) { stats.wall++; H.x = Math.max(-AX, Math.min(AX, H.x)); H.z = Math.max(-AZ, Math.min(AZ, H.z)); }
   // strikes along the path
-  const hx = H.x - px, hz = H.z - pz, hl = hx * hx + hz * hz || 1, R = L.hit.r + L.hit.perEffort * e_, dmg = hitDmg(sp), chain = e_ >= L.chain.effort || sprinting;
+  const hx = H.x - px, hz = H.z - pz, hl = hx * hx + hz * hz || 1, R = L.hit.r + L.hit.perEffort * e_, dmg = hitDmg(sp), chain = surge && (e_ >= L.chain.effort || sprinting); // lightning only while Surging (to be tied to power later)
+  let near_ = false;
   for (const e of hittable()) {
+    if (!near_ && (e.x - H.x) ** 2 + (e.z - H.z) ** 2 < (R + e.K.r + 1) ** 2) { near_ = true; stats.engaged += dt; } // time in contact range, for the readout and tests
     e.hitCd -= dt; if (e.hitCd > 0) continue;
     const t = Math.max(0, Math.min(1, ((e.x - px) * hx + (e.z - pz) * hz) / hl)), cx = px + hx * t - e.x, cz = pz + hz * t - e.z;
     if (cx * cx + cz * cz < (R + e.K.r) ** 2) {
@@ -258,9 +264,9 @@ function step(dt) {
       if (chain && !e.nest) { let n = 0; for (const f of mobs) { if (n >= L.chain.n) break; if (f === e || f.hp <= 0 || f.rise > 0) continue; if ((f.x - e.x) ** 2 + (f.z - e.z) ** 2 < L.chain.r ** 2) { bolt(e.x, ridgeH(e.x, e.z) + .9, e.z, f.x, ridgeH(f.x, f.z) + .9, f.z); damage(f, dmg * .5); n++; } } }
     }
   }
-  // lightning: strikes the nearest targets in range on a timer (faster and wider when the Capacitor is overcharged)
+  // lightning, only while Surging: strikes the nearest targets in range on a timer (faster and wider when the Capacitor is overcharged)
   H.arcT -= dt;
-  if (H.arcT <= 0) {
+  if (surge && H.arcT <= 0) { // only while Surging
     H.arcT = L.arc.every / (over ? CP.rateMul : 1); const n = L.arc.n + (over ? CP.extraN : 0), R2 = (L.arc.range + L.arc.rangePerEffort * e_) ** 2, hy = ridgeH(H.x, H.z) + .8;
     const near = hittable().map(e => [e, (e.x - H.x) ** 2 + (e.z - H.z) ** 2]).filter(a => a[1] < R2).sort((a, b) => a[1] - b[1]).slice(0, n);
     for (const [e] of near) { bolt(H.x, hy, H.z, e.x, ridgeH(e.x, e.z) + (e.nest ? 2 : .9), e.z); damage(e, dmg * L.arc.dmg * (over ? CP.dmgMul : 1)); }
