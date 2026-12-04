@@ -26,3 +26,5 @@ button.on{background:#4cf;color:#000}
 #banner .bar{width:220px;margin-top:6px}
 #bl input{width:100px}
 select{background:#000a;color:#9ef;border:1px solid #4cf6;border-radius:6px;padding:5px;font:inherit}
+.bar.flow{border-color:#6f9}.bar.flow>i{background:#6f9}
+.bar.cap{border-color:#fb3}.bar.cap>i{background:linear-gradient(90deg,#fa3,#ff8)}

@@ -1,12 +1,20 @@
-// The look test (/look/), v2: a hunter-seeker hero keeping on top of the mobs that corruption nests keep spawning.
+// The look test (/look/), v4: a hunter-seeker hero keeping on top of the mobs that corruption nests keep spawning.
 // Clear speed = effort x hero power (level, gear, skills), against the sector's toughness. There is no health: falling
 // behind lets pressure build, and a sector overrun for long makes its nests grow extra waves (a slower clear, never a death).
 export const LOOK = {
-  hunt: { speed: 18, speedPerEffort: 8, steer: 40, steerPerEffort: 22, minShare: .45, retarget: 2.5 },
+  ftp: 250, relPerEffort: 1.3,                       // effort 0..1 as a share of FTP (1 = 130%); watts = ftp x rel
+  // smooth steering: the heading turns towards the target at up to `turn` radians per second, constant speed, a gentle weave; packs closer
+  // than skipR are left to the lightning, so the hero flows on instead of looping back
+  hunt: { speed: 18, speedPerEffort: 8, turn: 2.4, turnPerEffort: 1.6, skipR: 5, weave: .3, wall: 13, retarget: 3 },
+  // lightning does most of the killing: every `every` s it strikes the n nearest targets in range (range + rangePerEffort x effort), for dmg x the hit damage
+  arc: { range: 5, rangePerEffort: 5, every: .5, n: 2, dmg: .5 },
+  // Flow: riding steadily in the lo-hi share of FTP builds a damage multiplier up to max; it fades outside the band
+  flow: { lo: .5, hi: .85, build: .04, decay: .1, max: 1.6 },
+  // Capacitor: riding above `at` x FTP charges it (faster the harder); it drains slowly after, and while above `on` the
+  // lightning is overcharged (faster, one more target, harder)
+  cap: { at: .9, charge: 1.2, drain: .05, on: .2, rateMul: 1.8, extraN: 1, dmgMul: 1.3 },
   // targets are packs: mobs within r of each other, scored by weight^weightPow / (distance + distAdd), a bonus for ahead; an open nest counts as nestW
   pack: { r: 5, weightPow: 1.15, distAdd: 6, ahead: .5, nestW: 8 },
-  // after going through a pack's middle the hero carries straight on for a moment, then swings back wide
-  pass: { r: 2.5, near: 6, carry: .25 },
   hit: { r: 1.1, perEffort: .5, dmg: 2, effortBase: .6, effortMul: .8, fastSpeed: 20, fastMul: 1.5 }, // dmg x power x (effortBase + effort x effortMul)
   chain: { effort: .75, n: 2, r: 6 },               // at this effort or more (or in a sprint), each hit arcs lightning to n more
   surge: { speedMul: 1.15, pullR: 8, pull: 10, arcEvery: .15, arcR: 6 },

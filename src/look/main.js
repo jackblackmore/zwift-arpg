@@ -1,4 +1,4 @@
-// Look test v3 (/look/): a hunter-seeker hero keeping on top of the mobs that corruption nests keep spawning.
+// Look test v4 (/look/): a hunter-seeker hero keeping on top of the mobs that corruption nests keep spawning.
 // The hero darts from target to target (kills chain); each nest releases waves; a pressure meter shows whether you're
 // keeping up. When a nest's waves are beaten its shield drops and the hero goes for it; all nests down clears the sector.
 // Clear speed = effort x hero power (a slider standing in for level, gear and skills). No health: falling behind lets
@@ -115,7 +115,7 @@ function spawnWave(n) {
 const pressure = () => mobs.reduce((s, m) => s + (m.hp > 0 ? m.w : 0), 0);
 
 // ---- the hero
-const H = { ut: 0, x: 0, z: 0, vx: 0, vz: -10, target: null, sinceHit: 0, dashT: 0, dashCd: 0, surgeArc: 0, yaw: Math.PI };
+const H = { flow: 1, cap: 0, arcT: 0, ut: 0, x: 0, z: 0, vx: 0, vz: -10, target: null, sinceHit: 0, dashT: 0, dashCd: 0, surgeArc: 0, yaw: Math.PI };
 const ctl = { eff: +(q.get('eff') ?? .55), pow: +(q.get('pow') ?? 1), surge: q.get('surge') === '1', dash: false, ride: q.get('ride') || '', cam: q.get('cam') || 'fixed' };
 const stats = { t: 0, kills: 0, hits: 0, stalls: 0, wall: 0, overruns: 0, climbs: 0, sprints: 0, pressSum: 0 };
 const heroG = new T.Group(); scene.add(heroG);
@@ -209,7 +209,7 @@ function damage(e, d) {
 }
 function hitDmg(sp) {
   const h = L.hit; let d = h.dmg * ctl.pow * (h.effortBase + h.effortMul * ctl.eff) * (sp > h.fastSpeed ? h.fastMul : 1);
-  if (EV.climb) d *= L.events.climb.dmgMul; return d;
+  if (EV.climb) d *= L.events.climb.dmgMul; return d * H.flow;
 }
 function step(dt) {
   stats.t += dt; sector.t += dt;
@@ -218,24 +218,26 @@ function step(dt) {
   events(dt);
   const e_ = ctl.eff, surge = ctl.surge, hu = L.hunt, sprinting = !!EV.sprint;
   const vmax = (hu.speed + hu.speedPerEffort * e_) * (surge ? L.surge.speedMul : 1) * (sprinting ? L.events.sprint.speedMul : 1) * (H.dashT > 0 ? L.dash.mul : 1);
-  const force = hu.steer + hu.steerPerEffort * e_;
   H.dashT = Math.max(0, H.dashT - dt); H.dashCd = Math.max(0, H.dashCd - dt); H.sinceHit += dt;
-  // follow the pack's middle as it moves; once through it, carry on for a moment and then pick the next (which swings back wide)
+  // ride mechanics: Flow builds while riding steadily, the Capacitor charges on hard efforts and overcharges the lightning
+  const rel = e_ * L.relPerEffort, FL = L.flow, CP = L.cap;
+  H.flow = rel >= FL.lo && rel <= FL.hi ? Math.min(FL.max, H.flow + FL.build * dt) : Math.max(1, H.flow - FL.decay * dt);
+  H.cap = rel >= CP.at ? Math.min(1, H.cap + (rel - CP.at + .1) * CP.charge * dt) : Math.max(0, H.cap - CP.drain * dt);
+  const over = H.cap > CP.on;
+  // follow the target pack's middle as it moves; packs already close are left to the lightning
   if (H.target) { const T_ = H.target; T_.members = T_.members.filter(m => m.nest ? !m.dead : m.hp > 0); let W = 0, cx = 0, cz = 0; for (const m of T_.members) { const w = m.w || 1; W += w; cx += m.x * w; cz += m.z * w; } if (W) { T_.cx = cx / W; T_.cz = cz / W; } }
-  if (H.carry > 0) { H.carry -= dt; if (H.carry <= 0) chooseTarget(); }
-  else if (!H.target || !H.target.members.length) chooseTarget();
+  if (!H.target || !H.target.members.length || len(H.target.cx - H.x, H.target.cz - H.z) < hu.skipR) chooseTarget();
   else if (H.sinceHit > hu.retarget) { stats.stalls++; chooseTarget(); }
-  else { const tx = H.target.cx - H.x, tz = H.target.cz - H.z, td = len(tx, tz); if (td < L.pass.r || (td < L.pass.near && tx * H.vx + tz * H.vz < 0)) H.carry = L.pass.carry; }
-  if (ctl.dash && H.dashCd <= 0) { ctl.dash = false; chooseTarget(); H.dashT = L.dash.time; H.dashCd = L.dash.cd; if (H.target) { H.carry = 0; const dx = H.target.cx - H.x, dz = H.target.cz - H.z, d = len(dx, dz) || 1; H.vx = dx / d * vmax; H.vz = dz / d * vmax; } burst(H.x, ridgeH(H.x, H.z) + .6, H.z, 0x80e8ff, 24, 8, .4, 1); } else ctl.dash = false;
-  // seek: pull towards the target, hard enough to flick round after a strike
-  let dx = 0, dz = 0; if (H.carry > 0) { dx = H.vx; dz = H.vz; } else if (H.target) { dx = H.target.cx - H.x; dz = H.target.cz - H.z; } else { dx = -H.x; dz = -H.z; }
-  const fx_ = H.x + H.vx * .8, fz_ = H.z + H.vz * .8; if (Math.abs(fx_) > AX - 3 || Math.abs(fz_) > AZ - 3) { dx = -H.x; dz = -H.z; }
-  let d = len(dx, dz) || 1; const vl = len(H.vx, H.vz) || 1, dot = (dx * H.vx + dz * H.vz) / (d * vl);
-  if (dot < -.85 || (H.ut && dot < -.3)) { if (!H.ut) H.ut = (H.vx * dz - H.vz * dx) >= 0 ? 1 : -1; dx = H.vz * H.ut; dz = -H.vx * H.ut; d = vl; } else H.ut = 0;
-  let sx = dx / d * vmax - H.vx, sz = dz / d * vmax - H.vz; const sl = len(sx, sz), fmax = force * (H.dashT > 0 ? 3 : 1);
-  if (sl > fmax * dt) { sx *= fmax * dt / sl; sz *= fmax * dt / sl; }
-  H.vx += sx; H.vz += sz; let sp = len(H.vx, H.vz); const smin = vmax * hu.minShare;
-  if (sp > vmax) { H.vx *= vmax / sp; H.vz *= vmax / sp; sp = vmax; } else if (sp < smin) { H.vx *= smin / (sp || 1); H.vz *= smin / (sp || 1); sp = smin; }
+  if (ctl.dash && H.dashCd <= 0) { ctl.dash = false; chooseTarget(); H.dashT = L.dash.time; H.dashCd = L.dash.cd; if (H.target) { const dx = H.target.cx - H.x, dz = H.target.cz - H.z, d = len(dx, dz) || 1; H.vx = dx / d * vmax; H.vz = dz / d * vmax; } burst(H.x, ridgeH(H.x, H.z) + .6, H.z, 0x80e8ff, 24, 8, .4, 1); } else ctl.dash = false;
+  // steer: turn the velocity smoothly towards the target with a gentle weave, pushed softly off the walls, at constant speed
+  let dx = 0, dz = 0; if (H.target) { dx = H.target.cx - H.x; dz = H.target.cz - H.z; } else { dx = Math.cos(stats.t * .7) * 15 - H.x; dz = Math.sin(stats.t * 1.1) * 10 - H.z; }
+  let d = len(dx, dz) || 1; dx /= d; dz /= d; const wv = Math.sin(stats.t * 2) * hu.weave; dx += -dz * wv; dz += dx * wv;
+  const wx = AX - hu.wall, wz = AZ - hu.wall;
+  const ax = H.x + H.vx * .5, az = H.z + H.vz * .5; if (ax < -wx) dx += (-wx - ax) * .5; if (ax > wx) dx -= (ax - wx) * .5; if (az < -wz) dz += (-wz - az) * .5; if (az > wz) dz -= (az - wz) * .5;
+  // turn the heading towards the wanted one at a limited rate (rad/s), so even a target straight behind brings it round
+  const hd = Math.atan2(H.vz, H.vx), want = Math.atan2(dz, dx), turn = (hu.turn + hu.turnPerEffort * e_) * vmax / (hu.speed + hu.speedPerEffort * e_) * (H.dashT > 0 ? 1.5 : 1) * dt; // speed boosts turn faster too, so the circle stays the same
+  const diff = Math.atan2(Math.sin(want - hd), Math.cos(want - hd)), nh = hd + Math.max(-turn, Math.min(turn, diff)); let sp = vmax;
+  H.vx = Math.cos(nh) * vmax; H.vz = Math.sin(nh) * vmax;
   const px = H.x, pz = H.z; H.x += H.vx * dt; H.z += H.vz * dt;
   if (Math.abs(H.x) > AX || Math.abs(H.z) > AZ) { stats.wall++; H.x = Math.max(-AX, Math.min(AX, H.x)); H.z = Math.max(-AZ, Math.min(AZ, H.z)); }
   // strikes along the path
@@ -248,6 +250,13 @@ function step(dt) {
       damage(e, dmg);
       if (chain && !e.nest) { let n = 0; for (const f of mobs) { if (n >= L.chain.n) break; if (f === e || f.hp <= 0 || f.rise > 0) continue; if ((f.x - e.x) ** 2 + (f.z - e.z) ** 2 < L.chain.r ** 2) { bolt(e.x, ridgeH(e.x, e.z) + .9, e.z, f.x, ridgeH(f.x, f.z) + .9, f.z); damage(f, dmg * .5); n++; } } }
     }
+  }
+  // lightning: strikes the nearest targets in range on a timer (faster and wider when the Capacitor is overcharged)
+  H.arcT -= dt;
+  if (H.arcT <= 0) {
+    H.arcT = L.arc.every / (over ? CP.rateMul : 1); const n = L.arc.n + (over ? CP.extraN : 0), R2 = (L.arc.range + L.arc.rangePerEffort * e_) ** 2, hy = ridgeH(H.x, H.z) + .8;
+    const near = hittable().map(e => [e, (e.x - H.x) ** 2 + (e.z - H.z) ** 2]).filter(a => a[1] < R2).sort((a, b) => a[1] - b[1]).slice(0, n);
+    for (const [e] of near) { bolt(H.x, hy, H.z, e.x, ridgeH(e.x, e.z) + (e.nest ? 2 : .9), e.z); damage(e, dmg * L.arc.dmg * (over ? CP.dmgMul : 1)); }
   }
   if (surge) { H.surgeArc -= dt; if (H.surgeArc <= 0) { H.surgeArc = L.surge.arcEvery; let best = null, bd = L.surge.arcR ** 2; for (const f of mobs) { if (f.hp <= 0 || f.rise > 0) continue; const dd = (f.x - H.x) ** 2 + (f.z - H.z) ** 2; if (dd < bd) { bd = dd; best = f; } } if (best) { bolt(H.x, ridgeH(H.x, H.z) + .7, H.z, best.x, ridgeH(best.x, best.z) + .9, best.z); damage(best, dmg * .5); } } }
   // nests: send waves on a timer; at full pressure they hold, and an overrun grows them extra waves
@@ -289,7 +298,7 @@ function drawInner(dt) {
   const col = surge ? 0x9a70ff : gold ? 0xffc040 : 0x30c8ff, lvl = ctl.pow < .8 ? 1 : ctl.pow < 1.4 ? 2 : 3, pul = 1 + Math.sin(t * 30) * .08;
   // the hero: a white-hot core, a corona of spikes, electric rings (more as hero power grows), a beam trail and swirling streaks
   heroG.position.set(H.x, hy, H.z);
-  core.scale.setScalar((.8 + e_ * .5 + (surge ? .5 : 0)) * pul); halo.scale.setScalar((2.6 + e_ * 2 + (surge ? 2 : 0)) * pul); halo2.scale.setScalar(7 + e_ * 4 + (surge ? 5 : 0));
+  core.scale.setScalar((.8 + e_ * .5 + (surge ? .5 : 0) + (H.cap > L.cap.on ? .5 : 0)) * pul); halo.scale.setScalar((2.6 + e_ * 2 + (surge ? 2 : 0)) * pul); halo2.scale.setScalar(7 + e_ * 4 + (surge ? 5 : 0));
   halo.material.color.set(col); halo2.material.color.set(surge ? 0x5020c0 : gold ? 0x806010 : 0x1060ff);
   const ns = Math.min(SPK, Math.round((25 + 40 * lvl) * (surge ? 1.5 : 1)));
   for (let i = 0; i < ns; i++) {
@@ -346,9 +355,9 @@ function drawInner(dt) {
 }
 
 // ---- HUD and controls
-const ZONES = [[.55, 'ZONE 1: EASY'], [.75, 'ZONE 2: STEADY'], [.9, 'ZONE 3: TEMPO'], [1.05, 'ZONE 4: THRESHOLD'], [9, 'ZONE 5: VO2']];
+const ZONES = [[.5, 'ZONE 1: EASY'], [.75, 'ZONE 2: ENDURANCE'], [.9, 'ZONE 3: TEMPO'], [1.05, 'ZONE 4: THRESHOLD'], [9, 'ZONE 5: VO2']];
 function hud() {
-  const w = Math.round(70 + ctl.eff * 330), rel = w / 250, pr = pressure() / L.pressure.cap;
+  const rel = ctl.eff * L.relPerEffort, w = Math.round(rel * L.ftp), pr = pressure() / L.pressure.cap;
   $('watts').textContent = w + 'W'; $('zone').textContent = (ZONES.find(z => rel < z[0]) || ZONES[4])[1];
   const left = nests.reduce((s, n) => s + (n.dead ? 0 : n.waves), 0), alive = nests.filter(n => !n.dead).length;
   $('sector').innerHTML = `SECTOR ${sector.n} · <em>${Math.min(100, Math.round(sector.clean / MAXR * 100))}% CLEANSED</em> · TOUGHNESS ×${tough().toFixed(2)} · ${Math.floor(sector.t / 60)}:${String(Math.floor(sector.t % 60)).padStart(2, '0')}`;
@@ -356,6 +365,8 @@ function hud() {
   $('nests').textContent = `NESTS ${alive}/${nests.length} · WAVES LEFT ${left} · ${stats.kills} KILLS`;
   $('powV').textContent = ctl.pow.toFixed(2) + '×';
   $('surgeS').textContent = ctl.surge ? 'ACTIVE' : 'READY'; $('surgeB').style.width = ctl.surge ? '100%' : '60%';
+  $('flowS').textContent = H.flow > 1.01 ? `×${H.flow.toFixed(2)} DMG` : rel < L.flow.lo ? 'RIDE STEADY' : rel > L.flow.hi ? 'TOO HARD' : 'BUILDING'; $('flowB').style.width = (H.flow - 1) / (L.flow.max - 1) * 100 + '%';
+  $('capS').textContent = H.cap > L.cap.on ? 'OVERCHARGED' : rel >= L.cap.at ? 'CHARGING' : ''; $('capB').style.width = H.cap * 100 + '%';
   $('dashS').textContent = H.dashCd > 0 ? '…' : 'READY'; $('dashB').style.width = (100 * (1 - H.dashCd / L.dash.cd)) + '%';
   let b = EV.bannerT > 0 ? EV.banner : '';
   if (!b && EV.climb) b = `CLIMBING<small>hold it: ${Math.ceil(L.events.climb.hold - EV.climb.held)} s to the summit</small>`;
