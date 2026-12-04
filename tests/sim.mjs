@@ -48,7 +48,7 @@ async function open(path) {
   page.on('console', m => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) errors.push(m.text()); });
   await page.setViewport({ width: 1100, height: 700 });
   await page.goto(`http://localhost:${PORT}${path}`, { waitUntil: 'load' });
-  await page.waitForFunction(() => window.__gal || window.__maps || window.__styleReady || window.__motionReady || (window.__proto && window.__proto.ready()) || (window.__dbg && (!window.__dbg.ready || window.__dbg.ready())), { timeout: 20000 });
+  await page.waitForFunction(() => window.__gal || window.__maps || window.__styleReady || window.__motionReady || window.__sparkReady || (window.__proto && window.__proto.ready()) || (window.__dbg && (!window.__dbg.ready || window.__dbg.ready())), { timeout: 20000 });
   // Loading uses the random stream a varying number of times (models and the map arrive in whatever order the network gives), so
   // restart it once the page is ready: every check then sees the same maps, packs and rolls on every run. The idle page draws none.
   await page.evaluate(() => window.__reseed());
@@ -1855,6 +1855,17 @@ try {
     check(errors.length === 0, `motion ${did}: no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
     if (process.env.SCREENSHOT) await page.screenshot({ path: process.env.SCREENSHOT.replace(/\.png$/, `-motion-${did}.png`) });
     await page.close();
+  }
+  // ---------- Spark movement sandbox (/spark/): effort is the only thrust, so harder riding clears more ----------
+  {
+    const run = async (qs) => { const { page, errors } = await open(`/spark/?${qs}&pause=1`); const r = await page.evaluate(() => { window.__spark.sim(120); return window.__spark.stats(); }); await page.close(); return { ...r, errors }; };
+    const easy = await run('eff=0.25'), steady = await run('ride=steady'), ints = await run('ride=intervals');
+    const kpm = r => Math.round(r.kills / r.t * 60);
+    console.log(`  spark kills/min: easy ${kpm(easy)}, steady ${kpm(steady)}, intervals ${kpm(ints)}; wall ${steady.wall}, stalls ${steady.stalls}`);
+    check(kpm(steady) > kpm(easy) * 1.1, `spark: riding harder clears more (steady ${kpm(steady)} vs easy ${kpm(easy)} kills/min)`);
+    check(kpm(steady) > 40 && kpm(ints) > 40, `spark: steady riding and intervals both keep clearing packs`);
+    check(steady.wall + ints.wall <= 2 && steady.stalls + ints.stalls <= 4, `spark: no wall-hugging or circling (wall ${steady.wall + ints.wall}, stalls ${steady.stalls + ints.stalls})`);
+    check(easy.errors.length + steady.errors.length + ints.errors.length === 0, 'spark: no page errors');
   }
   // ---------- Asset gallery ----------
   {
