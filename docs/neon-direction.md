@@ -19,6 +19,20 @@ The core loop the owner agreed:
 - **A strong RPG layer:** a hero you invest in that visibly grows. Stages add rings and spikes; upgrades come next.
 - **Bosses are interval bosses:** hold the interval's effort to break the shield, then burn the boss down.
 
+## Bike-first: the terrain test (Dec 2026, agreed with the owner)
+
+After v4.2 the owner felt the flyer had lost the spark's organic momentum, and asked whether nests were the right spawner. What came out of it:
+- **Why nests and momentum clash:** a flyer that glides at speed has a ~15 m loop; nests put the mobs in three tight clumps far apart. So every pass either loops through empty space (v4.1) or brakes into small circles (v4.2). The owner disliked both.
+- **Design from the bike, not the autopilot.** A bike gives one number (power) and its shape over 5-60 s, plus (on a KICKR) resistance pushed back at the rider. It can't aim, time or steer, so mechanics built on timing end up played by the autopilot. (The owner also didn't want a swarm "time the re-dive" idea, or sliding along lines of mobs.)
+- **Dynamic resistance (sim mode, not ERG):** the rider chooses the power; the game sets how hard the world pushes back.
+  - **Power is thrust.** The flyer's speed follows effort like a bike; easing off glides.
+  - **Mobs are gradient.** The mass just ahead sets the gradient a trainer would hold: a group is a climb you carry speed into and punch through; breaking through gives a short descent.
+  - **Hits are impacts:** damage from speed, and each hit costs speed.
+  - **Formations are terrain:** drifts (loose, slow: flat road) and shoals (tight roaming schools that scatter when hit and regroup: punchy kickers). Ideas agreed for later: juggernaut (a long climb through armour), tide (a headwind front), leech (latches on, adds drag until shaken off), bloom (grows and splits into shoals), **drafting** (sit in a fleeing shoal's wake for less resistance, then jump out of it with a sprint).
+  - **Spawning is course design:** what comes in sets the ride's character.
+- **Easy rides must always be possible.** Courses (easy spin, rolling, punchy) cap the gradient and set the mix; later a node or map choice at the start picks the ride.
+- **Keep it safe for the legs:** resistance ramps (at most 5%/s here), caps per course.
+
 ## How the owner likes to work
 
 - **Talk before big design changes.** Don't build unrequested systems. An "altitude / stoop" system built without asking had to be backed out.
@@ -31,7 +45,8 @@ The core loop the owner agreed:
 
 | Page | Files | What it is |
 |---|---|---|
-| `/look/` **Look test v4** (main experiment) | `look/index.html`, `src/look/main.js`, `src/look/look.css`, numbers `src/data/look.js` | The nest-clearing loop with the boss-fight visuals |
+| `/terrain/` **Terrain test v1** (main experiment) | `terrain/index.html`, `src/terrain/main.js` (+ `terrain.css`; uses `src/look/look.css`), numbers `src/data/terrain.js` (`TERRAIN`, `COURSES`, `TERRAIN_RIDES`) | Bike-first: power is thrust, mobs are gradient, drifts and shoals, courses. Its rendering is a copy of the look test's |
+| `/look/` **Look test v4.2** | `look/index.html`, `src/look/main.js`, `src/look/look.css`, numbers `src/data/look.js` | The nest-clearing loop with the boss-fight visuals; kept to compare |
 | `/boss/` **Boss fight v1** | `boss/index.html`, `src/boss/main.js`, `src/boss/boss.css`, numbers `src/data/boss.js` | A standalone graphics push towards the "Firewall" mock-up |
 | `src/neon/fx.js` | shared by both | Effects library: `lmat`/`mats` (fat lines), glow and ring textures, `streaks`, `shards` (instanced), `embers`, `lightning`, `ribbon` (camera-facing trail), `grid` (boss-page grid), `crystalMat`, `shellMat`, `postShader` (chromatic fringe, vignette, grain, flash) |
 | `/spark/`, `/motion/`, `/style/` | | Earlier experiments (spark looping, cell and ship demos, five art styles). Kept for reference, not developed. |
@@ -94,6 +109,8 @@ The core loop the owner agreed:
 - Lerp steering: it got stuck when a target was directly behind.
 
 ## Next steps (agreed or proposed)
+
+0. **Terrain test v1 feedback** (built Dec 2026): does "carry speed in, punch through, glide down" feel like riding? Open: pushing into groups only matches steady riding at the same average effort (it should probably pay a bit more); the next formation types and drafting are agreed ideas, not built.
 
 1. **Owner feedback on v4 movement:** done in v4 is the smooth flow, lightning and Flow/Capacitor; v4.1-4.2 fixed skimming and empty loops and made lightning Surge-only. Tweak on request; tying lightning to power is the owner's to design.
 2. **The boss event in the look test (agreed in principle):**
