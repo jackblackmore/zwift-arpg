@@ -2,3 +2,6 @@
 #grade{font:800 22px/1 ui-monospace,monospace;color:#cde;margin-bottom:4px;transition:color .3s}
 #grade.up{color:#ffb040;text-shadow:0 0 10px #f80}
 #grade.down{color:#60f0ff;text-shadow:0 0 10px #4cf}
+/* the track overlay: a top-down map over the game (pointer events pass through to the HUD) */
+#track{position:fixed;inset:0;display:none;pointer-events:none}
+#trk.on{background:#30c8ff;color:#001}

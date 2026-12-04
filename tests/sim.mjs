@@ -1900,6 +1900,14 @@ try {
     check(easy.gradeMax <= .0301 && easy.avgPressure < .7, `terrain: the easy course stays easy (gradient up to ${(easy.gradeMax * 100).toFixed(1)}%, pressure ${easy.avgPressure.toFixed(2)} on an easy ride)`);
     check(steady.avgSpeed > weak.avgSpeed * 1.3 && steady.avgPressure < weak.avgPressure, `terrain: more power, more speed and on top of the spawns (speed ${weak.avgSpeed.toFixed(1)} -> ${steady.avgSpeed.toFixed(1)}, pressure ${weak.avgPressure.toFixed(2)} -> ${steady.avgPressure.toFixed(2)})`);
     check(punchy.gradeMax > .06 && steady.gradeMax <= .0601, `terrain: courses cap the gradient (rolling ${(steady.gradeMax * 100).toFixed(1)}%, punchy ${(punchy.gradeMax * 100).toFixed(1)}%)`);
+    // practice fields: fixed layouts that respawn, and the track overlay records the path, hits and near misses
+    for (const fld of ['line', 'ring', 'scatter', 'clump']) {
+      const { page, errors } = await open(`/terrain/?course=field_${fld}&ride=steady&track=1&pause=1`);
+      const r = await page.evaluate(() => { window.__terrain.sim(60); const T = window.__terrain.track; return { ...window.__terrain.stats(), path: T.path.length, hits: T.hits.length }; });
+      await page.evaluate(() => new Promise(res => requestAnimationFrame(() => requestAnimationFrame(res)))); // the overlay draws
+      check(r.kills > 30 && r.stalls <= 1 && r.path > 150 && r.hits > 0 && errors.length === 0, `terrain field ${fld}: the flyer keeps hitting a fixed layout that respawns, and the track records it (${r.kills} kills, ${r.nearMiss} near misses, ${r.stalls} stalls in 60 s)${errors.length ? ': ' + errors[0] : ''}`);
+      await page.close();
+    }
     check(steady.avgPressure < .7 && punchy.avgPressure < .8, `terrain: a steady or responsive rider keeps on top (pressure ${steady.avgPressure.toFixed(2)}, ${punchy.avgPressure.toFixed(2)})`);
   }
 

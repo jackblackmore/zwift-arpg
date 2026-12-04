@@ -32,6 +32,8 @@ After v4.2 the owner felt the flyer had lost the spark's organic momentum, and a
   - **Spawning is course design:** what comes in sets the ride's character.
 - **Easy rides must always be possible.** Courses (easy spin, rolling, punchy) cap the gradient and set the mix; later a node or map choice at the start picks the ride.
 - **Order of work (owner, Dec 2026): nail the flyer mechanics first** (how it moves, glides, loops, dives and connects with mobs, how power feels), on a simple field of mobs. Gameplay layers (formation types, drafting, showing what's coming, courses as nodes, progression) go on only once the flyer is a solid framework. Don't build them ahead of that.
+  - **The flyer checklist** (agreed): it glides (speed changes smoothly); its turns flow (wide arcs, no spinning on the spot); it connects (a mob a small correction away gets hit, no threading gaps); it dives with intent (lines up, commits, goes through); it never wastes a loop (loops come back through mobs); you feel your power (push = faster and harder hits, ease = glide).
+  - **Tools for it** on `/terrain/`: practice fields (line, ring, scatter, clumps) in the course menu, and the TRACK overlay (last 20 s top-down, hits and near misses).
 - **Keep it safe for the legs:** resistance ramps (at most 5%/s here), caps per course.
 
 ## How the owner likes to work

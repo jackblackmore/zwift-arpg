@@ -2,7 +2,8 @@
 // (coasting glides), and the mobs just ahead set the gradient a smart trainer would hold, so a group is a climb you carry speed into and
 // punch through, with a short descent on the far side. Drifts are loose and slow (flat road), shoals are tight roaming schools that
 // scatter when hit and regroup (punchy kickers). The autopilot only steers. Courses (easy, rolling, punchy) set the ride's character.
-// Visuals from the look test. ?eff, ?pow, ?course=easy|rolling|punchy, ?ride=steady|easy|intervals|responsive, ?surge=1, ?cam=chase, ?pause=1.
+// Practice fields (line, ring, scatter, clumps) judge the flyer on its own; TRACK draws the last 20 s top-down with near misses.
+// Visuals from the look test. ?eff, ?pow, ?course=easy|rolling|punchy|field_line|field_ring|field_scatter|field_clump, ?track=1, ?ride=steady|easy|intervals|responsive, ?surge=1, ?cam=chase, ?pause=1.
 // window.__terrain: sim(s), step(), stats(), H, ctl, mobs, forms.
 import '../look/look.css';
 import './terrain.css';
@@ -18,7 +19,7 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { rng, glowTex } from '../motion/lib.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { mats, lmat as fxLmat, streaks, shards, lightning, ribbon, sprite, glowTex as GT, postShader } from '../neon/fx.js';
-import { TERRAIN as L, COURSES, TERRAIN_RIDES } from '../data/terrain.js';
+import { TERRAIN as L, COURSES, TERRAIN_RIDES, FIELDS, TRACK } from '../data/terrain.js';
 
 const q = new URLSearchParams(location.search), $ = id => document.getElementById(id);
 const rand = rng(+(q.get('seed') || 777)), vrand = rng(99991), gameRnd = () => rand(), visRnd = () => vrand(); Math.random = gameRnd; // visuals draw from their own stream, so the simulation doesn't depend on the frame rate
@@ -89,30 +90,43 @@ for (const k of Object.values(KINDS)) { k.lines = new LineSegmentsGeometry().fro
 const forms = [], mobs = [];
 const sector = { t: 0, clean: MAXR * .5 };
 const RIFTS = [[-AX + 3, -AZ + 3], [AX - 3, -AZ + 3], [-AX + 3, AZ - 3], [AX - 3, AZ - 3], [0, -AZ + 2], [0, AZ - 2], [-AX + 2, 0], [AX - 2, 0]];
+function addMob(f, kind, ox, oz, hp, w, x, z) {
+  const K = KINDS[kind], g = new T.Group(); g.add(new LineSegments2(K.lines, K.mat), new T.Mesh(K.geo, K.fill)); scene.add(g);
+  mobs.push({ kind, K, g, form: f, ox, oz, x, z, vx: 0, vz: 0, hp, w, rise: .8, hitCd: 0, scat: 0, ap: null, spin: (Math.random() - .5) * 3, ph: Math.random() * 6.3 });
+}
+// a practice field: a fixed layout (one formation that never moves); dead mobs come back at their spots
+const respawns = [];
+function buildField(name) {
+  const FD = FIELDS, D = FD[name], f = { kind: 'field', x: 0, z: 0 }, P = []; forms.push(f);
+  if (name === 'line') for (let i = 0; i < D.n; i++) { const k = i / (D.n - 1); P.push([D.from[0] + (D.to[0] - D.from[0]) * k, D.from[1] + (D.to[1] - D.from[1]) * k]); }
+  if (name === 'ring') for (let i = 0; i < D.n; i++) { const a = i / D.n * 6.283; P.push([Math.cos(a) * D.r, Math.sin(a) * D.r]); }
+  if (name === 'scatter') for (let i = 0; i < D.n; i++) P.push([(Math.random() * 2 - 1) * (AX - D.inset), (Math.random() * 2 - 1) * (AZ - D.inset)]);
+  if (name === 'clump') for (const [cx, cz] of D.at) for (let i = 0; i < D.per; i++) { const a = Math.random() * 6.283, r = D.r * Math.sqrt(Math.random()); P.push([cx + Math.cos(a) * r, cz + Math.sin(a) * r]); }
+  for (const [x, z] of P) addMob(f, 'tetra', x, z, FD.hp, 1, x, z);
+}
 function spawn(kind) {
   const F = L[kind], spots = RIFTS.map(p => [p, (p[0] - H.x) ** 2 + (p[1] - H.z) ** 2]).sort((a, b) => b[1] - a[1]), [x, z] = spots[Math.floor(Math.random() * 3)][0];
   const a = Math.atan2(-z, -x) + (Math.random() - .5), f = { kind, x, z, hd: a, gx: (Math.random() - .5) * AX, gz: (Math.random() - .5) * AZ, gt: 6 };
   forms.push(f);
   const n = F.n[0] + Math.floor(Math.random() * (F.n[1] - F.n[0] + 1)), K = KINDS[kind === 'shoal' ? 'octa' : 'tetra'];
-  for (let i = 0; i < n; i++) {
-    const g = new T.Group(); g.add(new LineSegments2(K.lines, K.mat), new T.Mesh(K.geo, K.fill)); scene.add(g);
-    const sa = Math.random() * 6.283, sr = F.r * Math.sqrt(Math.random()), ox = Math.sin(sa) * sr, oz = Math.cos(sa) * sr;
-    mobs.push({ kind: kind === 'shoal' ? 'octa' : 'tetra', K, g, form: f, ox, oz, x: x + ox * .3, z: z + oz * .3, vx: 0, vz: 0, hp: F.hp, w: F.w, rise: .8, hitCd: 0, scat: 0, spin: (Math.random() - .5) * 3, ph: Math.random() * 6.3 });
-  }
+  for (let i = 0; i < n; i++) { const sa = Math.random() * 6.283, sr = F.r * Math.sqrt(Math.random()), ox = Math.sin(sa) * sr, oz = Math.cos(sa) * sr; addMob(f, kind === 'shoal' ? 'octa' : 'tetra', ox, oz, F.hp, F.w, x + ox * .3, z + oz * .3); }
   burst(x, 1, z, kind === 'shoal' ? 0xd040ff : 0xff2a9a, 30, 8, .7);
 }
 const pressure = () => mobs.reduce((s, m) => s + (m.hp > 0 ? m.w : 0), 0);
 const massNear = (x, z, r) => { let s = 0; for (const m of mobs) if (m.hp > 0 && m.rise <= 0 && (m.x - x) ** 2 + (m.z - z) ** 2 < r * r) s += m.w; return s; };
 
 // ---- the hero: the rider sets the speed (power is thrust), the autopilot only steers
+// the track overlay's record: the path (every 0.1 s), hits and near misses, kept for TRACK.secs
+const TR = { path: [], hits: [], miss: [], next: 0 };
 const H = { flow: 1, x: 0, z: 0, hd: -Math.PI / 2, sp: 14, vx: 0, vz: -14, grade: 0, climbT: 0, descT: 0, target: null, thru: 0, sinceHit: 0, surgeArc: 0, dashT: 0 };
-const ctl = { eff: +(q.get('eff') ?? .55), pow: +(q.get('pow') ?? 1), surge: q.get('surge') === '1', ride: q.get('ride') || '', course: q.get('course') || 'rolling', cam: q.get('cam') || 'fixed' };
-const stats = { t: 0, kills: 0, hits: 0, passes: 0, stalls: 0, engaged: 0, wall: 0, speedSum: 0, gradeSum: 0, gradeMax: 0, gradeMin: 0, descents: 0, pressSum: 0, effSum: 0, magnet: 0 };
+const ctl = { track: q.get('track') === '1', eff: +(q.get('eff') ?? .55), pow: +(q.get('pow') ?? 1), surge: q.get('surge') === '1', ride: q.get('ride') || '', course: q.get('course') || 'rolling', cam: q.get('cam') || 'fixed' };
+const stats = { t: 0, kills: 0, hits: 0, passes: 0, stalls: 0, engaged: 0, wall: 0, speedSum: 0, gradeSum: 0, gradeMax: 0, gradeMin: 0, descents: 0, pressSum: 0, effSum: 0, magnet: 0, nearMiss: 0 };
 let spawns = [];
 function startCourse() {
-  for (const m of mobs) scene.remove(m.g); mobs.length = 0; forms.length = 0;
+  for (const m of mobs) scene.remove(m.g); mobs.length = 0; forms.length = 0; respawns.length = 0;
   spawns = COURSES[ctl.course].spawn.map(([kind, every], i) => ({ kind, every, t: 1 + i * 2 }));
   for (const s of spawns) spawn(s.kind); // something to ride at straight away
+  if (COURSES[ctl.course].field) buildField(COURSES[ctl.course].field);
 }
 
 const heroG = new T.Group(); scene.add(heroG);
@@ -155,11 +169,12 @@ function chooseTarget() {
   H.target = best; H.sinceHit = 0; H.thru = 0;
 }
 function kill(e) {
+  if (e.form.kind === 'field') respawns.push({ f: e.form, ox: e.ox, oz: e.oz, t: FIELDS.respawn });
   e.hp = 0; stats.kills++; scene.remove(e.g); const y = ridgeH(e.x, e.z) + .9;
   burst(e.x, y, e.z, e.K.col, 16, 6, .8); fxKill(e, y);
   for (let i = 0; i < 2; i++) emit(e.x, y, e.z, (Math.random() - .5) * 4, 3, (Math.random() - .5) * 4, 0x80f0ff, 2, 0, true);
 }
-function damage(e, d) { if (e.hp <= 0) return; e.hp -= d; stats.hits++; H.sinceHit = 0; burst(e.x, ridgeH(e.x, e.z) + .9, e.z, e.K.col, 6, 4, .35); if (e.hp <= 0) kill(e); }
+function damage(e, d) { if (e.hp <= 0) return; e.hp -= d; stats.hits++; TR.hits.push({ x: e.x, z: e.z, t: stats.t }); if (e.ap) e.ap.hit = true; H.sinceHit = 0; burst(e.x, ridgeH(e.x, e.z) + .9, e.z, e.K.col, 6, 4, .35); if (e.hp <= 0) kill(e); }
 function step(dt) {
   stats.t += dt; sector.t += dt;
   const C = COURSES[ctl.course], B = L.bike, G = L.grade, S_ = L.steer, surge = ctl.surge;
@@ -212,6 +227,9 @@ function step(dt) {
   let near_ = false;
   for (const e of hittable()) {
     if (!near_ && (e.x - H.x) ** 2 + (e.z - H.z) ** 2 < (Hi.r + e.K.r + 1) ** 2) { near_ = true; stats.engaged += dt; }
+    { const dd = len(e.x - H.x, e.z - H.z), reach = Hi.r + e.K.r; // near misses: came close, went away unhit
+      if (dd < reach + TRACK.nearR) { if (!e.ap) e.ap = { min: dd, hit: false }; else e.ap.min = Math.min(e.ap.min, dd); }
+      else if (e.ap) { if (!e.ap.hit && e.ap.min > reach) { stats.nearMiss++; TR.miss.push({ x: e.x, z: e.z, t: stats.t }); } e.ap = null; } }
     e.hitCd -= dt; if (e.hitCd > 0) continue;
     const t = Math.max(0, Math.min(1, ((e.x - px) * hx + (e.z - pz) * hz) / hl)), cx = px + hx * t - e.x, cz = pz + hz * t - e.z;
     if (cx * cx + cz * cz < (Hi.r + e.K.r) ** 2) {
@@ -222,7 +240,10 @@ function step(dt) {
   // lightning, only while Surging
   if (surge) { H.surgeArc -= dt; if (H.surgeArc <= 0) { H.surgeArc = L.surge.arcEvery; let best = null, bd = L.surge.arcR ** 2; for (const f of hittable()) { const dd = (f.x - H.x) ** 2 + (f.z - H.z) ** 2; if (dd < bd) { bd = dd; best = f; } } if (best) { bolt(H.x, ridgeH(H.x, H.z) + .7, H.z, best.x, ridgeH(best.x, best.z) + .9, best.z); damage(best, dmg * L.surge.dmg); } } }
   // formations move: drifts amble between goals, shoals roam on a wandering heading and turn away from the edges
+  for (let i = respawns.length - 1; i >= 0; i--) { const r = respawns[i]; r.t -= dt; if (r.t <= 0) { addMob(r.f, 'tetra', r.ox, r.oz, FIELDS.hp, 1, r.ox, r.oz); respawns.splice(i, 1); } }
+  if (stats.t >= TR.next) { TR.next = stats.t + .1; TR.path.push({ x: H.x, z: H.z, sp: H.sp, t: stats.t }); const old = stats.t - TRACK.secs; for (const k of ['path', 'hits', 'miss']) { const a = TR[k]; let n = 0; while (n < a.length && a[n].t < old) n++; if (n) a.splice(0, n); } }
   for (const f of forms) {
+    if (f.kind === 'field') continue;
     const F = L[f.kind];
     if (f.kind === 'drift') { f.gt -= dt; if (f.gt <= 0) { f.gt = 6 + Math.random() * 4; f.gx = (Math.random() - .5) * AX * 1.4; f.gz = (Math.random() - .5) * AZ * 1.4; } const gx = f.gx - f.x, gz = f.gz - f.z, g = len(gx, gz) || 1; f.x += gx / g * F.speed * dt; f.z += gz / g * F.speed * dt; }
     else { f.hd += (Math.random() - .5) * F.wander * 6 * dt; const m = 8; if (Math.abs(f.x) > AX - m || Math.abs(f.z) > AZ - m) { const to = Math.atan2(-f.z, -f.x), df = Math.atan2(Math.sin(to - f.hd), Math.cos(to - f.hd)); f.hd += Math.sign(df) * Math.min(Math.abs(df), 1.2 * dt); } f.x += Math.cos(f.hd) * F.speed * dt; f.z += Math.sin(f.hd) * F.speed * dt; }
@@ -237,7 +258,7 @@ function step(dt) {
     e.x = Math.max(-AX, Math.min(AX, e.x + e.vx * dt)); e.z = Math.max(-AZ, Math.min(AZ, e.z + e.vz * dt));
   }
   for (let i = mobs.length - 1; i >= 0; i--) if (mobs[i].hp <= 0) mobs.splice(i, 1);
-  for (let i = forms.length - 1; i >= 0; i--) if (!mobs.some(m => m.form === forms[i])) forms.splice(i, 1);
+  for (let i = forms.length - 1; i >= 0; i--) if (forms[i].kind !== 'field' && !mobs.some(m => m.form === forms[i])) forms.splice(i, 1);
   for (const p of PS) {
     if (p.l <= 0) continue; p.l -= dt;
     if (p.home) { const hx_ = H.x - p.x, hy = ridgeH(H.x, H.z) + .6 - p.y, hz_ = H.z - p.z, hd = Math.hypot(hx_, hy, hz_) || 1; p.vx += hx_ / hd * 60 * dt; p.vy += hy / hd * 60 * dt; p.vz += hz_ / hd * 60 * dt; p.vx *= .95; p.vy *= .95; p.vz *= .95; if (hd < .6) p.l = 0; }
@@ -312,6 +333,25 @@ function drawInner(dt) {
   bloom.strength = .85 + e_ * .3 + (surge ? .3 : 0) + fxv.flash * .6;
   composer.render();
 }
+// ---- the track overlay: a top-down map of the last TRACK.secs: the path (brighter = later, wider = faster), hits (white), near misses (red x)
+const trk = $('track'), tcx = trk.getContext('2d');
+function drawTrack() {
+  trk.style.display = ctl.track ? 'block' : 'none'; if (!ctl.track) return;
+  const W = innerWidth, Hh = innerHeight; if (trk.width !== W || trk.height !== Hh) { trk.width = W; trk.height = Hh; }
+  const m = 40, sc = Math.min((W - 2 * m) / (AX * 2), (Hh - 2 * m) / (AZ * 2)), P = (x, z) => [W / 2 + x * sc, Hh / 2 + z * sc], now = stats.t, age = t => 1 - (now - t) / TRACK.secs;
+  tcx.clearRect(0, 0, W, Hh); tcx.fillStyle = 'rgba(0,4,14,.72)'; tcx.fillRect(0, 0, W, Hh);
+  tcx.strokeStyle = 'rgba(80,160,255,.35)'; tcx.lineWidth = 1; tcx.strokeRect(W / 2 - AX * sc, Hh / 2 - AZ * sc, AX * 2 * sc, AZ * 2 * sc);
+  tcx.fillStyle = '#ff3a8a'; for (const e of mobs) { if (e.hp <= 0) continue; const [x, y] = P(e.x, e.z); tcx.globalAlpha = e.rise > 0 ? .35 : 1; tcx.beginPath(); tcx.arc(x, y, 3.5, 0, 6.283); tcx.fill(); }
+  tcx.globalAlpha = 1; tcx.lineCap = 'round';
+  for (let i = 1; i < TR.path.length; i++) { const a = TR.path[i - 1], b = TR.path[i], [x1, y1] = P(a.x, a.z), [x2, y2] = P(b.x, b.z); tcx.strokeStyle = `rgba(80,230,255,${(.15 + .85 * age(b.t)).toFixed(2)})`; tcx.lineWidth = 1 + b.sp / 8; tcx.beginPath(); tcx.moveTo(x1, y1); tcx.lineTo(x2, y2); tcx.stroke(); }
+  tcx.fillStyle = '#fff'; for (const h of TR.hits) { const [x, y] = P(h.x, h.z); tcx.globalAlpha = .3 + .7 * age(h.t); tcx.beginPath(); tcx.arc(x, y, 2.5, 0, 6.283); tcx.fill(); }
+  tcx.strokeStyle = '#ff4040'; tcx.lineWidth = 2.5; for (const h of TR.miss) { const [x, y] = P(h.x, h.z); tcx.globalAlpha = .3 + .7 * age(h.t); tcx.beginPath(); tcx.moveTo(x - 6, y - 6); tcx.lineTo(x + 6, y + 6); tcx.moveTo(x + 6, y - 6); tcx.lineTo(x - 6, y + 6); tcx.stroke(); }
+  tcx.globalAlpha = 1; const [hx, hy] = P(H.x, H.z); tcx.fillStyle = '#fff'; tcx.beginPath(); tcx.arc(hx, hy, 6, 0, 6.283); tcx.fill();
+  tcx.strokeStyle = '#fff'; tcx.lineWidth = 2; tcx.beginPath(); tcx.moveTo(hx, hy); tcx.lineTo(hx + Math.cos(H.hd) * 18, hy + Math.sin(H.hd) * 18); tcx.stroke();
+  const sp = TR.path.reduce((a, p) => a + p.sp, 0) / Math.max(1, TR.path.length);
+  tcx.font = '14px ui-monospace,monospace'; tcx.fillStyle = '#bdf'; tcx.fillText(`LAST ${TRACK.secs} S · ${TR.hits.length} HITS · ${TR.miss.length} NEAR MISSES · AVG ${(sp * 2).toFixed(0)} KM/H`, W / 2 - AX * sc + 10, Hh / 2 - AZ * sc + 22);
+}
+
 // ---- HUD and controls
 const ZONES = [[.5, 'ZONE 1: EASY'], [.75, 'ZONE 2: ENDURANCE'], [.9, 'ZONE 3: TEMPO'], [1.05, 'ZONE 4: THRESHOLD'], [9, 'ZONE 5: VO2']];
 function hud() {
@@ -320,7 +360,7 @@ function hud() {
   $('grade').textContent = (g >= 0 ? '+' : '') + g.toFixed(1) + '%'; $('grade').className = g > 1.5 ? 'up' : g < -.5 ? 'down' : '';
   $('sector').innerHTML = `${COURSES[ctl.course].name} · <em>${Math.min(100, Math.round(sector.clean / MAXR * 100))}% CLEANSED</em> · ${Math.floor(sector.t / 60)}:${String(Math.floor(sector.t % 60)).padStart(2, '0')}`;
   $('pressB').style.width = Math.min(100, pr * 100) + '%';
-  $('nests').textContent = `${forms.filter(f => f.kind === 'shoal').length} SHOALS · ${forms.filter(f => f.kind === 'drift').length} DRIFTS · ${stats.kills} KILLS`;
+  $('nests').textContent = COURSES[ctl.course].field ? `${mobs.filter(m => m.hp > 0).length} MOBS · ${stats.kills} KILLS · ${stats.nearMiss} NEAR MISSES` : `${forms.filter(f => f.kind === 'shoal').length} SHOALS · ${forms.filter(f => f.kind === 'drift').length} DRIFTS · ${stats.kills} KILLS`;
   $('powV').textContent = ctl.pow.toFixed(2) + '×';
   $('spdS').textContent = (H.sp * 2).toFixed(0) + ' KM/H'; $('spdB').style.width = Math.min(100, H.sp / 30 * 100) + '%';
   $('surgeS').textContent = ctl.surge ? 'ACTIVE' : 'READY'; $('surgeB').style.width = ctl.surge ? '100%' : '60%';
@@ -332,22 +372,23 @@ function hud() {
 const effEl = $('eff'); effEl.value = ctl.eff; effEl.oninput = () => { ctl.eff = +effEl.value; ctl.ride = ''; $('ride').value = ''; };
 const powEl = $('pow'); powEl.value = ctl.pow; powEl.oninput = () => { ctl.pow = +powEl.value; };
 $('ride').value = ctl.ride; $('ride').onchange = e => { ctl.ride = e.target.value; };
+const setTrack = v => { ctl.track = v; $('trk').classList.toggle('on', v); }; setTrack(ctl.track); $('trk').onclick = () => setTrack(!ctl.track);
 $('course').value = ctl.course; $('course').onchange = e => { ctl.course = e.target.value; sector.t = 0; startCourse(); say(COURSES[ctl.course].name, 2); };
 const setCam = c => { ctl.cam = c; $('cam').textContent = 'CAM: ' + c.toUpperCase(); }; setCam(ctl.cam); $('cam').onclick = () => setCam(ctl.cam === 'fixed' ? 'chase' : 'fixed');
 const setSurge = v => { ctl.surge = v; $('surge').classList.toggle('on', v); }; setSurge(ctl.surge);
 $('surge').onclick = () => setSurge(!ctl.surge);
-addEventListener('keydown', e => { if (e.key === 'Shift') setSurge(!ctl.surge); if (e.key === 'c') setCam(ctl.cam === 'fixed' ? 'chase' : 'fixed'); if (e.key === 'w') { ctl.eff = Math.min(1, ctl.eff + .1); ctl.ride = ''; } if (e.key === 's') { ctl.eff = Math.max(0, ctl.eff - .1); ctl.ride = ''; } });
+addEventListener('keydown', e => { if (e.key === 'Shift') setSurge(!ctl.surge); if (e.key === 't') setTrack(!ctl.track); if (e.key === 'c') setCam(ctl.cam === 'fixed' ? 'chase' : 'fixed'); if (e.key === 'w') { ctl.eff = Math.min(1, ctl.eff + .1); ctl.ride = ''; } if (e.key === 's') { ctl.eff = Math.max(0, ctl.eff - .1); ctl.ride = ''; } });
 function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h); composer.setSize(w, h); cam.aspect = w / h; cam.fov = w < h ? 62 : 42; cam.updateProjectionMatrix(); for (const m of lineMats) m.resolution.set(w, h); }
 addEventListener('resize', resize); resize();
 
 const DT = 1 / 60;
 function sim(s) { for (let i = 0; i < s / DT; i++) step(DT); }
-window.__terrain = { sim, ctl, H, mobs, forms, step: () => step(DT), stats: () => ({ ...stats, avgSpeed: stats.speedSum / Math.max(stats.t, .01), avgEff: stats.effSum / Math.max(stats.t, .01), avgPressure: stats.pressSum / Math.max(stats.t, .01), pressure: pressure() / L.pressure.cap }) };
+window.__terrain = { sim, ctl, H, mobs, forms, step: () => step(DT), track: TR, stats: () => ({ ...stats, avgSpeed: stats.speedSum / Math.max(stats.t, .01), avgEff: stats.effSum / Math.max(stats.t, .01), avgPressure: stats.pressSum / Math.max(stats.t, .01), pressure: pressure() / L.pressure.cap }) };
 startCourse(); sim(+(q.get('warm') || 0));
 const paused = q.get('pause') === '1'; let last = performance.now(), acc = 0;
 function frame(now) {
   const dt = Math.min(.1, (now - last) / 1000); last = now;
   if (!paused) { acc += dt; while (acc >= DT) { step(DT); acc -= DT; } }
-  draw(paused ? 0 : dt); hud(); window.__terrainReady = true; requestAnimationFrame(frame);
+  draw(paused ? 0 : dt); hud(); drawTrack(); window.__terrainReady = true; requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
