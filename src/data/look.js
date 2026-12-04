@@ -3,9 +3,10 @@
 // behind lets pressure build, and a sector overrun for long makes its nests grow extra waves (a slower clear, never a death).
 export const LOOK = {
   ftp: 250, relPerEffort: 1.3,                       // effort 0..1 as a share of FTP (1 = 130%); watts = ftp x rel
-  // smooth steering: the heading turns towards the target at up to `turn` radians per second, constant speed, a gentle weave; packs closer
-  // than skipR are left to the lightning, so the hero flows on instead of looping back
-  hunt: { speed: 18, speedPerEffort: 8, turn: 2.4, turnPerEffort: 1.6, skipR: 5, weave: .3, wall: 13, retarget: 3 },
+  // smooth steering: the heading turns towards the target at up to `turn` radians per second, constant speed, a gentle weave. Each pack
+  // is a pass: dive at its middle, and once within passR of it (or past the closest point inside skipR) hold the heading for `through`
+  // metres so the pass carries out the far side, then pick the next pack. Packs closer than skipR aren't picked (left to the lightning)
+  hunt: { speed: 18, speedPerEffort: 8, turn: 2.4, turnPerEffort: 1.6, passR: 1.5, skipR: 5, through: 7, weave: .3, wall: 13, retarget: 3 }, // retarget: a stall is this many s without a hit while not closing in,
   // lightning does most of the killing: every `every` s it strikes the n nearest targets in range (range + rangePerEffort x effort), for dmg x the hit damage
   arc: { range: 5, rangePerEffort: 5, every: .5, n: 2, dmg: .5 },
   // Flow: riding steadily in the lo-hi share of FTP builds a damage multiplier up to max; it fades outside the band
