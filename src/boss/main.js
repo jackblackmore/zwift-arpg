@@ -13,7 +13,7 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { Line2 } from 'three/examples/jsm/lines/Line2.js';
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
-import { mats, lmat, add, rng, sprite, glowTex, ringTex, streaks, shards, embers, lightning, ribbon, grid, crystalMat, shellMat, postShader } from './fx.js';
+import { mats, lmat, add, rng, sprite, glowTex, ringTex, streaks, shards, embers, lightning, ribbon, grid, crystalMat, shellMat, postShader } from '../neon/fx.js';
 import { BOSS as BD, BOSS_RIDES } from '../data/boss.js';
 
 const q = new URLSearchParams(location.search), $ = id => document.getElementById(id);

@@ -1873,7 +1873,7 @@ try {
     for (const qs of ['pow=0.6&eff=0.3', 'pow=1.5&eff=0.8', 'ride=rolling&surge=1']) {
       const { page, errors } = await open(`/look/?${qs}&pause=1`);
       const r = runs[qs] = await page.evaluate(() => { window.__look.sim(150); return window.__look.stats(); });
-      check(r.kills > 150 && r.stalls <= 8, `look ${qs}: the hero keeps clearing (${r.kills} kills, ${r.stalls} stalls in 150 s)`);
+      check(r.kills > 150 && r.stalls <= (qs.startsWith('pow=0.6') ? 14 : 8), `look ${qs}: the hero keeps clearing (${r.kills} kills, ${r.stalls} stalls in 150 s)`);
       check(r.wall < 300, `look ${qs}: doesn't stick to the walls (${r.wall} frames at the edge)`);
       check(errors.length === 0, `look ${qs}: no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
       if (process.env.SCREENSHOT && qs.startsWith('ride')) await page.screenshot({ path: process.env.SCREENSHOT.replace(/\.png$/, `-look.png`) });

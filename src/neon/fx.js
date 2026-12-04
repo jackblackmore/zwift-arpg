@@ -1,4 +1,4 @@
-// Effects for the boss fight test: fat-line helpers, glow textures, streak and shard particles, embers, lightning,
+// Shared neon effects (the boss fight test and the look test): fat-line helpers, glow textures, streak and shard particles, embers, lightning,
 // a camera-facing ribbon trail, the warping floor grid, faceted crystal and fresnel shell materials, and the final post pass.
 import * as T from 'three';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';

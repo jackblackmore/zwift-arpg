@@ -1,4 +1,4 @@
-// Look test v2 (/look/): a hunter-seeker hero keeping on top of the mobs that corruption nests keep spawning.
+// Look test v3 (/look/): a hunter-seeker hero keeping on top of the mobs that corruption nests keep spawning.
 // The hero darts from target to target (kills chain); each nest releases waves; a pressure meter shows whether you're
 // keeping up. When a nest's waves are beaten its shield drops and the hero goes for it; all nests down clears the sector.
 // Clear speed = effort x hero power (a slider standing in for level, gear and skills). No health: falling behind lets
@@ -15,11 +15,13 @@ import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeome
 import { Line2 } from 'three/examples/jsm/lines/Line2.js';
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
-import { rng, glowTex, glowSprite } from '../motion/lib.js';
+import { rng, glowTex } from '../motion/lib.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { mats, lmat as fxLmat, streaks, shards, lightning, ribbon, sprite, glowTex as GT, postShader } from '../neon/fx.js';
 import { LOOK as L, LOOK_RIDES } from '../data/look.js';
 
 const q = new URLSearchParams(location.search), $ = id => document.getElementById(id);
-const rand = rng(+(q.get('seed') || 777)); Math.random = () => rand();
+const rand = rng(+(q.get('seed') || 777)), vrand = rng(99991), gameRnd = () => rand(), visRnd = () => vrand(); Math.random = gameRnd; // visuals draw from their own stream, so the simulation doesn't depend on the frame rate
 const AX = 34, AZ = 22; // the arena's half-size
 
 // ---- renderer, camera, bloom
@@ -27,40 +29,44 @@ const renderer = new T.WebGLRenderer({ antialias: true }); renderer.setPixelRati
 const scene = new T.Scene(); scene.background = new T.Color(0x02030a);
 const cam = new T.PerspectiveCamera(42, 1, .1, 300);
 const composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, cam));
-const bloom = new UnrealBloomPass(new T.Vector2(256, 256), 1.2, .55, .18); composer.addPass(bloom);
-const lineMats = [];
-const lmat = (c, w, o = 1) => { const m = new LineMaterial({ color: c, linewidth: w, transparent: true, opacity: o, blending: T.AdditiveBlending, depthWrite: false }); lineMats.push(m); return m; };
+const bloom = new UnrealBloomPass(new T.Vector2(256, 256), .95, .5, .2); composer.addPass(bloom);
+const post = new ShaderPass(postShader); composer.addPass(post);
+const lineMats = mats, lmat = fxLmat;
 
 // ---- terrain: fixed ridges plus one that rises during a climb (shared by the shader and the code that places things)
 const RIDGES = [[-16, -10, 2.2, 6], [14, -12, 1.8, 7], [20, 10, 2.4, 6], [0, 0, 0, 7]]; // the last is the climb's
 const ridgeH = (x, z) => { let h = 0; for (const [rx, rz, a, r] of RIDGES) { const dx = x - rx, dz = z - rz; h += a * Math.exp(-(dx * dx + dz * dz) / (r * r)); } return h; };
 
-// ---- the grid: corruption glows round live nests, stronger as pressure builds
-const GW = AX * 2 + 24, GD = AZ * 2 + 24;
-const wells = Array.from({ length: 8 }, () => new T.Vector4(0, 0, 0, 1)), ridgeU = RIDGES.map(() => new T.Vector4()), nestU = Array.from({ length: 4 }, () => new T.Vector4(0, 0, 0, 1));
-const gridU = { wells: { value: wells }, ridges: { value: ridgeU }, nests: { value: nestU }, camp: { value: new T.Vector3() }, pulse: { value: 0 } };
+// ---- the grid: each sector starts red; blue spreads from the centre as nests and waves are beaten, and creeps back when you're overrun
+const GW = AX * 2 + 24, GD = AZ * 2 + 24, MAXR = Math.hypot(AX, AZ) + 4;
+const wells = Array.from({ length: 8 }, () => new T.Vector4(0, 0, 0, 1)), ridgeU = RIDGES.map(() => new T.Vector4()), nestU = Array.from({ length: 4 }, () => new T.Vector4(0, 0, 0, 1)), ripU = Array.from({ length: 3 }, () => new T.Vector4());
+const gridU = { wells: { value: wells }, ridges: { value: ridgeU }, nests: { value: nestU }, rip: { value: ripU }, camp: { value: new T.Vector3() }, pulse: { value: 0 }, t: { value: 0 }, clean: { value: 0 } };
 {
-  const P = [], step = 1.25, seg = .42;
+  const P = [], step = 1.1, seg = .4;
   for (let x = -GW / 2; x <= GW / 2 + 1e-6; x += step) for (let z = -GD / 2; z < GD / 2 - 1e-6; z += seg) P.push(x, 0, z, x, 0, z + seg);
   for (let z = -GD / 2; z <= GD / 2 + 1e-6; z += step) for (let x = -GW / 2; x < GW / 2 - 1e-6; x += seg) P.push(x, 0, z, x + seg, 0, z);
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3));
   const m = new T.LineSegments(g, new T.ShaderMaterial({
     uniforms: gridU, transparent: true, blending: T.AdditiveBlending, depthWrite: false,
-    vertexShader: `uniform vec4 wells[8]; uniform vec4 ridges[4]; uniform vec4 nests[4]; uniform vec3 camp;
-      varying float vC; varying float vW; varying float vH; varying float vD;
-      void main(){ vec3 p = position; float h = 0., w = 0., c = 0.;
+    vertexShader: `uniform vec4 wells[8]; uniform vec4 ridges[4]; uniform vec4 nests[4]; uniform vec4 rip[3]; uniform vec3 camp; uniform float t, clean;
+      varying float vC; varying float vW; varying float vH; varying float vD; varying float vF; varying float vR;
+      void main(){ vec3 p = position; float h = 0., w = 0., c = 0., rr = 0.;
+        float d0 = length(p.xz), an = atan(p.z, p.x), edge = clean + sin(an * 5. + t * .7) * 1.3 + sin(an * 9. - t * 1.3) * .6;
         for (int i = 0; i < 4; i++) { vec4 r = ridges[i]; vec2 d = p.xz - r.xy; h += r.z * exp(-dot(d, d) / (r.w * r.w)); }
         for (int i = 0; i < 4; i++) { vec4 n = nests[i]; vec2 d = p.xz - n.xy; c += n.z * exp(-dot(d, d) / (n.w * n.w)); }
+        for (int i = 0; i < 3; i++) { vec4 r = rip[i]; float d = length(p.xz - r.xy) - r.z; rr += r.w * exp(-d * d * .35) * sin(d * 2.5); }
         for (int i = 0; i < 8; i++) { vec4 q = wells[i]; vec2 d = q.xy - p.xz; float f = q.z * exp(-dot(d, d) / (q.w * q.w)); w += f; p.xz += d * min(f * .35, .6); }
-        p.y = h - w * 2.2; vC = clamp(c, 0., 1.); vW = w; vH = h;
+        p.y = h - w * 2.2 + rr * .8; vC = clamp(max(smoothstep(edge - 1.5, edge + 1.5, d0), c), 0., 1.); vW = w; vH = h; vR = abs(rr);
+        vF = exp(-pow(d0 - edge, 2.) / 2.) * smoothstep(.5, 3., clean);
         vec4 wp = modelMatrix * vec4(p, 1.); vD = length(wp.xyz - camp); gl_Position = projectionMatrix * viewMatrix * wp; }`,
-    fragmentShader: `uniform float pulse; varying float vC; varying float vW; varying float vH; varying float vD;
-      void main(){ vec3 clean = vec3(.08, .38, 1.), bad = mix(vec3(.95, .1, .62), vec3(1., .52, .1), clamp(vH / 2.4, 0., 1.));
-        vec3 c = mix(clean * .55, bad * (.45 + .16 * sin(pulse + vH * 2.5)), vC) + vec3(.45, .85, 1.) * clamp(vW, 0., 1.2) * .7;
+    fragmentShader: `uniform float pulse; varying float vC; varying float vW; varying float vH; varying float vD; varying float vF; varying float vR;
+      void main(){ vec3 clean = vec3(.08, .42, 1.), bad = mix(vec3(1., .07, .22), vec3(1., .5, .1), clamp(vH / 2.4, 0., 1.));
+        vec3 c = mix(clean * .5, bad * (.42 + .14 * sin(pulse + vH * 2.5)), vC) + vec3(.45, .85, 1.) * clamp(vW, 0., 1.2) * .6 + vec3(.6, .95, 1.) * vF * .8 + vec3(1., .8, .9) * min(vR, 1.) * .8;
         gl_FragColor = vec4(c * clamp(1.5 - vD / 75., 0., 1.), 1.); }`,
   }));
   m.frustumCulled = false; scene.add(m);
 }
+
 
 // ---- particles (sparks, shards, light motes that fly to the hero)
 const PN = 1600, pPos = new Float32Array(PN * 3), pCol = new Float32Array(PN * 3), PS = [];
@@ -84,7 +90,7 @@ const mobs = [];
 const nestLines = new LineSegmentsGeometry().fromEdgesGeometry(new T.EdgesGeometry(new T.DodecahedronGeometry(2))), nestMat = lmat(0xff3a7a, 3);
 const shieldLines = new LineSegmentsGeometry().fromEdgesGeometry(new T.EdgesGeometry(new T.IcosahedronGeometry(3.4, 1))), shieldMat = lmat(0xffa040, 1.5, .45);
 const nests = [];
-const sector = { n: 1, t: 0, clearT: -1, times: [] };
+const sector = { n: 1, t: 0, clearT: -1, times: [], clean: 0 };
 const tough = () => 1 + L.toughPerSector * (sector.n - 1);
 function newSector() {
   for (const n of nests) scene.remove(n.g); nests.length = 0;
@@ -113,27 +119,30 @@ const H = { ut: 0, x: 0, z: 0, vx: 0, vz: -10, target: null, sinceHit: 0, dashT:
 const ctl = { eff: +(q.get('eff') ?? .55), pow: +(q.get('pow') ?? 1), surge: q.get('surge') === '1', dash: false, ride: q.get('ride') || '', cam: q.get('cam') || 'fixed' };
 const stats = { t: 0, kills: 0, hits: 0, stalls: 0, wall: 0, overruns: 0, climbs: 0, sprints: 0, pressSum: 0 };
 const heroG = new T.Group(); scene.add(heroG);
-{
-  const pts3 = [[0, 1.1], [.7, -.65], [0, -.25], [-.7, -.65], [0, 1.1]].flatMap(([x, z]) => [x, 0, z]);
-  const lg = new LineGeometry(); lg.setPositions(pts3); heroG.add(new Line2(lg, lmat(0xbff8ff, 3.2)));
-  const sh = new T.Shape([[0, 1.1], [.7, -.65], [0, -.25], [-.7, -.65]].map(([x, z]) => new T.Vector2(x, z)));
-  const f = new T.Mesh(new T.ShapeGeometry(sh), new T.MeshBasicMaterial({ color: 0x40d8ff, transparent: true, opacity: .18, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide })); f.rotation.x = Math.PI / 2; heroG.add(f);
+const core = sprite(0xffffff, .9), halo = sprite(0x30c8ff, 3, GT, .5), halo2 = sprite(0x1060ff, 8, GT, .14); heroG.add(halo2, halo, core);
+const SPK = 160, spkPos = new Float32Array(SPK * 6), spkCol = new Float32Array(SPK * 6);
+const spkG = new T.BufferGeometry(); spkG.setAttribute('position', new T.BufferAttribute(spkPos, 3)); spkG.setAttribute('color', new T.BufferAttribute(spkCol, 3));
+{ const s = new T.LineSegments(spkG, new T.LineBasicMaterial({ vertexColors: true, transparent: true, blending: T.AdditiveBlending, depthWrite: false })); s.frustumCulled = false; heroG.add(s); }
+const eRings = [[.35, .2], [1.15, -.4], [-.8, .9]].map(([x, z], j) => {
+  const grp = new T.Group(), g = new LineGeometry(); g.setPositions(new Array(49 * 3).fill(0));
+  const c = new Line2(g, lmat(0xc8f8ff, 1.6, .85)), w = new Line2(g, lmat(0x30a8ff, 5, .22)); c.frustumCulled = w.frustumCulled = false; grp.add(w, c); grp.rotation.set(x, 0, z); heroG.add(grp);
+  return { grp, g, c, w, r: 1.1 + j * .4, spin: 2.2 + j * .9 };
+});
+const trail = ribbon(scene, 110, 0x30b8ff), hist = Array.from({ length: 110 }, () => new T.Vector3(H.x, 1, H.z));
+const fxS = streaks(scene, 2400), fxH = shards(scene, 1200), zap = lightning(scene, 16), tv1 = new T.Vector3(), tv2 = new T.Vector3();
+function bolt(x0, y0, z0, x1, y1, z1) { zap.fire(tv1.set(x0, y0, z0), tv2.set(x1, y1, z1), 0xe8fcff, 0x30c0ff, .14, .8, .12); }
+// big moments: shards and sparks on kills, ripples through the grid, a flash
+const fxv = { flash: 0, flashCol: new T.Color(1, 1, 1), rips: [] };
+const ripple = (x, z, s) => { fxv.rips.push({ x, z, r: 0, s }); if (fxv.rips.length > 3) fxv.rips.shift(); };
+const flash = (a, c) => { fxv.flash = Math.max(fxv.flash, a); fxv.flashCol.set(c); };
+function spray(x, y, z, cols, n, sp, sc, sparksN) {
+  for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, s = sp * (.3 + Math.random() * .7); fxH.emit(x, y, z, Math.sin(a) * s, 2 + Math.random() * 6, Math.cos(a) * s, cols[i % cols.length], .7 + Math.random() * .9, sc); }
+  for (let i = 0; i < sparksN; i++) { const a = Math.random() * 6.283, s = sp * 1.6 * (.3 + Math.random() * .7); fxS.emit(x, y, z, Math.sin(a) * s, Math.random() * 5, Math.cos(a) * s, i % 3 ? cols[0] : 0xffffff, .3 + Math.random() * .5, { len: .05, grav: 6 }); }
 }
-const core = glowSprite(0xe8ffff, .9); scene.add(core);
-const TN = 90, trailPos = new Float32Array(TN * 6), trailAlpha = new Float32Array(TN * 2), hist = [];
-const trailG = new T.BufferGeometry(); trailG.setAttribute('position', new T.BufferAttribute(trailPos, 3)); trailG.setAttribute('a', new T.BufferAttribute(trailAlpha, 1));
-{ const idx = []; for (let i = 0; i < TN - 1; i++) { const a = i * 2, b = a + 2; idx.push(a, b, a + 1, a + 1, b, b + 1); } trailG.setIndex(idx); }
-const trailM = new T.ShaderMaterial({ uniforms: { col: { value: new T.Color(0x30b8ff) } }, transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide,
-  vertexShader: 'attribute float a; varying float vA; void main(){ vA = a; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-  fragmentShader: 'uniform vec3 col; varying float vA; void main(){ gl_FragColor = vec4(col * vA * 1.3, 1.); }' });
-const trail = new T.Mesh(trailG, trailM); trail.frustumCulled = false; scene.add(trail);
-const bolts = Array.from({ length: 10 }, () => { const g = new LineGeometry(); g.setPositions(new Array(30).fill(0)); const l = new Line2(g, lmat(0xc8f4ff, 2.2)); l.visible = false; l.frustumCulled = false; scene.add(l); return { l, g, t: 0 }; });
-let boltNext = 0;
-function bolt(x0, y0, z0, x1, y1, z1) {
-  const b = bolts[boltNext++ % bolts.length], P = [];
-  for (let i = 0; i < 10; i++) { const k = i / 9, j = i && i < 9 ? 1 : 0; P.push(x0 + (x1 - x0) * k + (Math.random() - .5) * .9 * j, y0 + (y1 - y0) * k + (Math.random() - .3) * .6 * j, z0 + (z1 - z0) * k + (Math.random() - .5) * .9 * j); }
-  b.g.setPositions(P); b.l.computeLineDistances(); b.l.visible = true; b.t = .14;
-}
+const fxKill = (e, y) => spray(e.x, y, e.z, [e.K.col, 0xffffff], e.kind === 'cube' ? 22 : 7, e.kind === 'cube' ? 10 : 7, e.kind === 'cube' ? .45 : .3, e.kind === 'cube' ? 24 : 9);
+function fxNest(n) { spray(n.x, ridgeH(n.x, n.z) + 2, n.z, [0xff3a7a, 0xffa040, 0xffe080], 90, 16, .6, 120); ripple(n.x, n.z, 1.8); flash(.35, 0xffb080); }
+function fxPurge() { ripple(0, 0, 2.6); flash(.5, 0x80e0ff); spray(H.x, ridgeH(H.x, H.z) + 1, H.z, [0x40d0ff, 0xffffff], 40, 14, .4, 160); }
+function fxOverrun() { for (const n of nests) if (!n.dead) ripple(n.x, n.z, 1.2); flash(.25, 0xff2040); }
 
 // ---- ride events: climbs and sprints, spotted against a rolling average of effort
 const EV = { base: ctl.eff, climbT: 0, climbGrace: 0, climb: null, sprint: null, recent: [], banner: '', bannerT: 0 };
@@ -186,12 +195,12 @@ function chooseTarget() {
 }
 function kill(e) {
   if (e.nest) {
-    e.dead = true; scene.remove(e.g); burst(e.x, ridgeH(e.x, e.z) + 2, e.z, 0xff6aa0, 90, 16, 1.3); shake = 1; say('NEST DESTROYED', 2);
-    if (nests.every(n => n.dead)) { sector.clearT = sector.t; sector.times.push(sector.t); say(`SECTOR ${sector.n} PURGED<small>in ${Math.floor(sector.t / 60)}:${String(Math.floor(sector.t % 60)).padStart(2, '0')}</small>`, 4); }
+    e.dead = true; scene.remove(e.g); burst(e.x, ridgeH(e.x, e.z) + 2, e.z, 0xff6aa0, 90, 16, 1.3); shake = 1; say('NEST DESTROYED', 2); fxNest(e);
+    if (nests.every(n => n.dead)) { sector.clearT = sector.t; sector.times.push(sector.t); fxPurge(); say(`SECTOR ${sector.n} PURGED<small>in ${Math.floor(sector.t / 60)}:${String(Math.floor(sector.t % 60)).padStart(2, '0')}</small>`, 4); }
     return;
   }
   e.hp = 0; stats.kills++; scene.remove(e.g); const y = ridgeH(e.x, e.z) + .9;
-  burst(e.x, y, e.z, e.K.col, e.kind === 'cube' ? 36 : 16, e.kind === 'cube' ? 9 : 6, .8);
+  burst(e.x, y, e.z, e.K.col, e.kind === 'cube' ? 36 : 16, e.kind === 'cube' ? 9 : 6, .8); fxKill(e, y);
   for (let i = 0; i < 2; i++) emit(e.x, y, e.z, (Math.random() - .5) * 4, 3, (Math.random() - .5) * 4, 0x80f0ff, 2, 0, true);
 }
 function damage(e, d) {
@@ -243,7 +252,7 @@ function step(dt) {
   if (surge) { H.surgeArc -= dt; if (H.surgeArc <= 0) { H.surgeArc = L.surge.arcEvery; let best = null, bd = L.surge.arcR ** 2; for (const f of mobs) { if (f.hp <= 0 || f.rise > 0) continue; const dd = (f.x - H.x) ** 2 + (f.z - H.z) ** 2; if (dd < bd) { bd = dd; best = f; } } if (best) { bolt(H.x, ridgeH(H.x, H.z) + .7, H.z, best.x, ridgeH(best.x, best.z) + .9, best.z); damage(best, dmg * .5); } } }
   // nests: send waves on a timer; at full pressure they hold, and an overrun grows them extra waves
   const press = pressure(); stats.pressSum += press / L.pressure.cap * dt;
-  if (press >= L.pressure.cap) { H.overrun = (H.overrun || 0) + dt; if (H.overrun >= L.pressure.overrunEvery) { H.overrun = 0; stats.overruns++; for (const n of nests) if (!n.dead && n.extra < L.pressure.maxExtra) { n.waves += L.pressure.overrunWaves; n.extra++; } say('OVERRUN<small>the nests grow stronger</small>', 2); } }
+  if (press >= L.pressure.cap) { H.overrun = (H.overrun || 0) + dt; if (H.overrun >= L.pressure.overrunEvery) { H.overrun = 0; stats.overruns++; sector.clean = Math.max(0, sector.clean - 4); fxOverrun(); for (const n of nests) if (!n.dead && n.extra < L.pressure.maxExtra) { n.waves += L.pressure.overrunWaves; n.extra++; } say('OVERRUN<small>the nests grow stronger</small>', 2); } }
   else H.overrun = 0;
   for (const n of nests) { if (n.dead || n.waves <= 0) continue; n.timer -= dt; if (n.timer <= 0 && press < L.pressure.cap) { n.timer = L.nests.every; spawnWave(n); } }
   // mobs: rise out of the floor, hunt the hero when close, otherwise guard their nest; keep apart; Surge pulls them in
@@ -263,44 +272,64 @@ function step(dt) {
     else { p.vy -= p.g * dt; p.vx *= .97; p.vz *= .97; }
     p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; const fl = ridgeH(p.x, p.z) + .05; if (p.y < fl && !p.home) { p.y = fl; p.vy *= -.3; }
   }
+  // the cleansed territory: grows from the centre with progress, creeps back under pressure, floods red at a new sector
+  { let tot = 0, left = 0, dead = 0; for (const n of nests) { tot += L.nests.waves + n.extra; left += n.dead ? 0 : n.waves; dead += n.dead ? 1 : 0; }
+    const prog = (tot - left + dead * 2) / (tot + nests.length * 2), pr = pressure() / L.pressure.cap;
+    const tgt = sector.clearT >= 0 ? MAXR + 12 : MAXR * prog * (1 - .5 * Math.max(0, pr - .6) / .4);
+    sector.clean += Math.max(-(sector.t < 3 ? 30 : 3) * dt, Math.min(5 * dt, tgt - sector.clean)); }
   EV.bannerT -= dt;
 }
 
 // ---- drawing
 const camAt = new T.Vector3(H.x, 0, H.z); let shake = 0, lastKills = 0, camYaw = Math.PI;
-function draw(dt) {
-  const f = dt || 1 / 60, sp = len(H.vx, H.vz), yaw = Math.atan2(H.vx, H.vz), hy = ridgeH(H.x, H.z) + .6, e_ = ctl.eff, gold = EV.sprint || EV.climb;
-  heroG.position.set(H.x, hy, H.z); heroG.rotation.y = yaw; core.position.set(H.x, hy + .1, H.z); core.scale.setScalar(.8 + e_ * .6 + (ctl.surge ? .6 : 0));
-  if (dt > 0) { hist.unshift([H.x, hy - .2, H.z]); if (hist.length > TN) hist.pop(); }
-  const w0 = .45 + e_ * .35 + (ctl.surge ? .1 : 0);
-  for (let i = 0; i < TN; i++) {
-    const p = hist[Math.min(i, hist.length - 1)] || [H.x, hy, H.z], a = hist[Math.max(0, Math.min(i, hist.length - 1) - 1)] || p, b = hist[Math.min(hist.length - 1, i + 1)] || p;
-    let tx = a[0] - b[0], tz = a[2] - b[2]; const tl = Math.hypot(tx, tz) || 1, nx = -tz / tl, nz = tx / tl, k = 1 - i / TN, w = w0 * (.25 + .75 * k), o = i * 6;
-    trailPos[o] = p[0] + nx * w; trailPos[o + 1] = p[1]; trailPos[o + 2] = p[2] + nz * w; trailPos[o + 3] = p[0] - nx * w; trailPos[o + 4] = p[1]; trailPos[o + 5] = p[2] - nz * w;
-    trailAlpha[i * 2] = trailAlpha[i * 2 + 1] = i < hist.length ? k * k * (.55 + e_ * .3) * (ctl.surge ? .7 : 1) : 0;
+const rr = (a, b) => a + Math.random() * (b - a), tv = new T.Vector3();
+function draw(dt) { Math.random = visRnd; try { drawInner(dt); } finally { Math.random = gameRnd; } }
+function drawInner(dt) {
+  const f = dt || 1 / 60, yaw = Math.atan2(H.vx, H.vz), hy = ridgeH(H.x, H.z) + .8, e_ = ctl.eff, gold = EV.sprint || EV.climb, t = stats.t, surge = ctl.surge;
+  const col = surge ? 0x9a70ff : gold ? 0xffc040 : 0x30c8ff, lvl = ctl.pow < .8 ? 1 : ctl.pow < 1.4 ? 2 : 3, pul = 1 + Math.sin(t * 30) * .08;
+  // the hero: a white-hot core, a corona of spikes, electric rings (more as hero power grows), a beam trail and swirling streaks
+  heroG.position.set(H.x, hy, H.z);
+  core.scale.setScalar((.8 + e_ * .5 + (surge ? .5 : 0)) * pul); halo.scale.setScalar((2.6 + e_ * 2 + (surge ? 2 : 0)) * pul); halo2.scale.setScalar(7 + e_ * 4 + (surge ? 5 : 0));
+  halo.material.color.set(col); halo2.material.color.set(surge ? 0x5020c0 : gold ? 0x806010 : 0x1060ff);
+  const ns = Math.min(SPK, Math.round((25 + 40 * lvl) * (surge ? 1.5 : 1)));
+  for (let i = 0; i < ns; i++) {
+    tv.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).normalize(); const Ln = (.35 + Math.pow(Math.random(), 3) * 1.8) * (.8 + e_ * .5) * (surge ? 1.5 : 1), o = i * 6, w = Math.random() < .15 ? 1 : .55;
+    spkPos[o] = tv.x * .15; spkPos[o + 1] = tv.y * .15; spkPos[o + 2] = tv.z * .15; spkPos[o + 3] = tv.x * Ln; spkPos[o + 4] = tv.y * Ln; spkPos[o + 5] = tv.z * Ln;
+    spkCol[o] = spkCol[o + 1] = spkCol[o + 2] = w; spkCol[o + 3] = gold ? .5 * w : .05; spkCol[o + 4] = .35 * w; spkCol[o + 5] = gold ? .05 : .7 * w;
   }
-  trailG.attributes.position.needsUpdate = trailG.attributes.a.needsUpdate = true;
-  trailM.uniforms.col.value.setHex(ctl.surge ? 0x9a70ff : gold ? 0xffc040 : 0x30b8ff);
-  if (dt > 0 && Math.random() < .4 + e_ * .6) { const i = 4 + Math.floor(Math.random() * 30), p = hist[Math.min(i, hist.length - 1)]; if (p) emit(p[0], p[1] + .2, p[2], (Math.random() - .5) * 3, 1 + Math.random() * 2, (Math.random() - .5) * 3, gold ? 0xffd070 : 0x60d8ff, .6, 4); }
+  spkG.setDrawRange(0, ns * 2); spkG.attributes.position.needsUpdate = spkG.attributes.color.needsUpdate = true;
+  eRings.forEach((r, j) => {
+    r.grp.visible = j < lvl; if (!r.grp.visible) return; r.grp.rotation.y = t * r.spin; r.c.material.color.set(gold ? 0xfff0b0 : 0xc8f8ff); r.w.material.color.set(col);
+    const P = [], R = r.r * (1 + e_ * .15) * (surge ? 1.25 : 1); for (let i = 0; i <= 48; i++) { const a = i / 48 * 6.2832, jt = i === 48 ? 0 : 1; P.push(Math.cos(a) * R * (1 + (Math.random() - .5) * .08 * jt), (Math.random() - .5) * .18 * jt, Math.sin(a) * R * (1 + (Math.random() - .5) * .08 * jt)); }
+    P[144] = P[0]; P[145] = P[1]; P[146] = P[2]; r.g.setPositions(P);
+  });
+  if (dt > 0) { const lst = hist.pop(); lst.set(H.x, hy - .1, H.z); hist.unshift(lst); }
+  trail.U.col.value.set(col); trail.set(hist, cam.position, k => (.32 + e_ * .3 + (surge ? .2 : 0) + (H.dashT > 0 ? .3 : 0)) * Math.pow(1 - k, .5));
+  if (dt > 0) {
+    for (let i = 0; i < Math.round((3 + e_ * 5) * (surge ? 2 : 1)); i++) { tv.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).normalize(); fxS.emit(H.x + tv.x * .8, hy + tv.y * .8, H.z + tv.z * .8, -tv.z * 7 + tv.x * 2, tv.y * 2, tv.x * 7 + tv.z * 2, Math.random() < .3 ? 0xffffff : col, rr(.3, .8), { len: .05, drag: .97, orb: 18 }); }
+    if (Math.random() < .4 + e_ * .6) { const p = hist[Math.floor(rr(4, 30))]; fxS.emit(p.x, p.y, p.z, rr(-2, 2), rr(0, 2), rr(-2, 2), gold ? 0xffd070 : 0x40c0ff, rr(.4, .8), { len: .1, drag: .95 }); }
+  }
   for (const e of mobs) {
-    const k = e.rise > 0 ? 1 - e.rise / .8 : 1; e.g.position.set(e.x, ridgeH(e.x, e.z) + .9 + Math.sin(stats.t * 2 + e.ph) * .15 - (1 - k) * 1.5, e.z);
-    e.g.scale.setScalar(Math.max(.05, k)); e.g.rotation.set(stats.t * e.spin * .5, stats.t * e.spin, 0);
+    const k = e.rise > 0 ? 1 - e.rise / .8 : 1; e.g.position.set(e.x, ridgeH(e.x, e.z) + .9 + Math.sin(t * 2 + e.ph) * .15 - (1 - k) * 1.5, e.z);
+    e.g.scale.setScalar(Math.max(.05, k)); e.g.rotation.set(t * e.spin * .5, t * e.spin, 0);
   }
-  for (const n of nests) { n.g.position.set(n.x, ridgeH(n.x, n.z) + 2.2, n.z); n.core.rotation.set(stats.t * .4, stats.t * .7, 0); n.sh.visible = n.waves > 0; n.sh.rotation.y = -stats.t * .3; const k = n.waves > 0 ? 1 : .6 + .4 * Math.max(0, n.hp / n.maxHp); n.core.scale.setScalar(k); }
-  for (const b of bolts) { if (b.t > 0) { b.t -= f; if (b.t <= 0) b.l.visible = false; } }
+  for (const n of nests) { n.g.position.set(n.x, ridgeH(n.x, n.z) + 2.2, n.z); n.core.rotation.set(t * .4, t * .7, 0); n.sh.visible = n.waves > 0; n.sh.rotation.y = -t * .3; const k = n.waves > 0 ? 1 : .6 + .4 * Math.max(0, n.hp / n.maxHp); n.core.scale.setScalar(k); }
+  fxS.update(f, H.x, hy, H.z); fxH.update(f, t); zap.update(f);
   for (let i = 0; i < PN; i++) { const p = PS[i], k = Math.max(0, p.l / p.ml); pPos[i * 3] = p.x; pPos[i * 3 + 1] = p.l > 0 ? p.y : -99; pPos[i * 3 + 2] = p.z; pCol[i * 3] = p.c.r * k; pCol[i * 3 + 1] = p.c.g * k; pCol[i * 3 + 2] = p.c.b * k; }
   pg.attributes.position.needsUpdate = pg.attributes.color.needsUpdate = true;
-  // grid: wells, ridges, and corruption round each live nest growing with the pressure
-  const wl = [[H.x, H.z, ctl.surge ? 1 : .18 + e_ * .12 + (H.dashT > 0 ? .4 : 0), ctl.surge ? 5 : 2.6]];
+  // grid: wells, ridges, the cleansed territory spreading from the centre, red halos round live nests, shockwave ripples
+  const wl = [[H.x, H.z, surge ? 1 : .3 + e_ * .2 + (H.dashT > 0 ? .4 : 0), surge ? 5 : 2.8]];
   for (const e of mobs) if (e.kind === 'cube' && e.rise <= 0 && wl.length < 8) wl.push([e.x, e.z, .3, 1.8]);
   for (let i = 0; i < 8; i++) { const w = wl[i]; if (w) wells[i].set(w[0], w[1], w[2], w[3]); else wells[i].set(0, 0, 0, 1); }
   RIDGES.forEach((r, i) => ridgeU[i].set(r[0], r[1], r[2], r[3]));
   const pr = Math.min(1, pressure() / L.pressure.cap);
-  for (let i = 0; i < 4; i++) { const n = nests[i]; if (n && !n.dead) nestU[i].set(n.x, n.z, .55 + pr * .9, 8 + pr * 8 + (n.waves > 0 ? 2 : 0)); else nestU[i].set(0, 0, 0, 1); }
-  gridU.pulse.value = stats.t * 2.5;
+  for (let i = 0; i < 4; i++) { const n = nests[i]; if (n && !n.dead) nestU[i].set(n.x, n.z, 1, 4.5 + pr * 5 + (n.waves > 0 ? 1.5 : 0)); else nestU[i].set(0, 0, 0, 1); }
+  for (const r of fxv.rips) { r.r += f * 20; r.s *= Math.exp(-f * 1.1); }
+  fxv.rips = fxv.rips.filter(r => r.s > .02); for (let i = 0; i < 3; i++) { const r = fxv.rips[i]; if (r) ripU[i].set(r.x, r.z, r.r, r.s); else ripU[i].set(0, 0, 0, 0); }
+  gridU.pulse.value = t * 2.5; gridU.t.value = t; gridU.clean.value = sector.clean;
   // camera: fixed angle, or a gentle chase that turns slowly towards the way the hero is heading
   if (stats.kills > lastKills && e_ > .7) shake = Math.min(.5, shake + .1 * (stats.kills - lastKills)); lastKills = stats.kills; shake *= Math.exp(-f * 6);
-  camAt.lerp(new T.Vector3(H.x + H.vx * .25, 0, H.z + H.vz * .25), 1 - Math.exp(-f * 2));
+  camAt.lerp(tv.set(H.x + H.vx * .25, 0, H.z + H.vz * .25), 1 - Math.exp(-f * 2));
   if (ctl.cam === 'chase') {
     camYaw += Math.atan2(Math.sin(yaw - camYaw), Math.cos(yaw - camYaw)) * Math.min(1, f * .7);
     cam.position.set(camAt.x - Math.sin(camYaw) * 19 + (Math.random() - .5) * shake, 14, camAt.z - Math.cos(camYaw) * 19 + (Math.random() - .5) * shake);
@@ -310,7 +339,9 @@ function draw(dt) {
     cam.position.set(camAt.x + (Math.random() - .5) * shake, 17, camAt.z + 21 + (Math.random() - .5) * shake); cam.lookAt(camAt.x, 0, camAt.z - 2);
   }
   gridU.camp.value.copy(cam.position);
-  bloom.strength = 1.05 + e_ * .45 + (ctl.surge ? .35 : 0);
+  fxv.flash *= Math.exp(-f * 5);
+  post.uniforms.amt.value = .003 + (surge ? .005 : 0) + shake * .006; post.uniforms.time.value = t; post.uniforms.flash.value = fxv.flash; post.uniforms.flashCol.value.copy(fxv.flashCol);
+  bloom.strength = .85 + e_ * .3 + (surge ? .3 : 0) + fxv.flash * .6;
   composer.render();
 }
 
@@ -320,7 +351,7 @@ function hud() {
   const w = Math.round(70 + ctl.eff * 330), rel = w / 250, pr = pressure() / L.pressure.cap;
   $('watts').textContent = w + 'W'; $('zone').textContent = (ZONES.find(z => rel < z[0]) || ZONES[4])[1];
   const left = nests.reduce((s, n) => s + (n.dead ? 0 : n.waves), 0), alive = nests.filter(n => !n.dead).length;
-  $('sector').innerHTML = `SECTOR ${sector.n} · TOUGHNESS ×${tough().toFixed(2)} · ${Math.floor(sector.t / 60)}:${String(Math.floor(sector.t % 60)).padStart(2, '0')}`;
+  $('sector').innerHTML = `SECTOR ${sector.n} · <em>${Math.min(100, Math.round(sector.clean / MAXR * 100))}% CLEANSED</em> · TOUGHNESS ×${tough().toFixed(2)} · ${Math.floor(sector.t / 60)}:${String(Math.floor(sector.t % 60)).padStart(2, '0')}`;
   $('pressB').style.width = Math.min(100, pr * 100) + '%';
   $('nests').textContent = `NESTS ${alive}/${nests.length} · WAVES LEFT ${left} · ${stats.kills} KILLS`;
   $('powV').textContent = ctl.pow.toFixed(2) + '×';
@@ -343,7 +374,7 @@ addEventListener('resize', resize); resize();
 
 const DT = 1 / 60;
 function sim(s) { for (let i = 0; i < s / DT; i++) step(DT); }
-window.__look = { sim, ctl, H, stats: () => ({ ...stats, sector: sector.n, sectorT: sector.t, times: [...sector.times], pressure: pressure() / L.pressure.cap, avgPressure: stats.pressSum / Math.max(stats.t, .01), wavesLeft: nests.reduce((s, n) => s + (n.dead ? 0 : n.waves), 0), nestsAlive: nests.filter(n => !n.dead).length }) };
+window.__look = { sim, ctl, H, stats: () => ({ ...stats, clean: sector.clean / MAXR, sector: sector.n, sectorT: sector.t, times: [...sector.times], pressure: pressure() / L.pressure.cap, avgPressure: stats.pressSum / Math.max(stats.t, .01), wavesLeft: nests.reduce((s, n) => s + (n.dead ? 0 : n.waves), 0), nestsAlive: nests.filter(n => !n.dead).length }) };
 newSector(); sim(+(q.get('warm') || 0));
 const paused = q.get('pause') === '1'; let last = performance.now(), acc = 0;
 function frame(now) {
