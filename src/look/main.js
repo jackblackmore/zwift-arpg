@@ -115,9 +115,9 @@ function spawnWave(n) {
 const pressure = () => mobs.reduce((s, m) => s + (m.hp > 0 ? m.w : 0), 0);
 
 // ---- the hero
-const H = { flow: 1, cap: 0, arcT: 0, ut: 0, x: 0, z: 0, vx: 0, vz: -10, target: null, sinceHit: 0, dashT: 0, dashCd: 0, surgeArc: 0, yaw: Math.PI };
+const H = { flow: 1, cap: 0, arcT: 0, ut: 0, x: 0, z: 0, vx: 0, vz: -10, target: null, thru: 0, sinceHit: 0, dashT: 0, dashCd: 0, surgeArc: 0, yaw: Math.PI };
 const ctl = { eff: +(q.get('eff') ?? .55), pow: +(q.get('pow') ?? 1), surge: q.get('surge') === '1', dash: false, ride: q.get('ride') || '', cam: q.get('cam') || 'fixed' };
-const stats = { t: 0, kills: 0, hits: 0, stalls: 0, wall: 0, overruns: 0, climbs: 0, sprints: 0, pressSum: 0 };
+const stats = { t: 0, kills: 0, hits: 0, stalls: 0, passes: 0, wall: 0, overruns: 0, climbs: 0, sprints: 0, pressSum: 0 };
 const heroG = new T.Group(); scene.add(heroG);
 const core = sprite(0xffffff, .9), halo = sprite(0x30c8ff, 3, GT, .5), halo2 = sprite(0x1060ff, 8, GT, .14); heroG.add(halo2, halo, core);
 const SPK = 160, spkPos = new Float32Array(SPK * 6), spkCol = new Float32Array(SPK * 6);
@@ -188,10 +188,10 @@ function chooseTarget() {
     if (e.nest) { members.push(e); W = press < .5 ? P_.nestW : 1; cx = e.x * W; cz = e.z * W; }
     else for (const f of mobs) if (f.hp > 0 && f.rise <= 0 && (f.x - e.x) ** 2 + (f.z - e.z) ** 2 < P_.r ** 2) { members.push(f); W += f.w; cx += f.x * f.w; cz += f.z * f.w; }
     cx /= W; cz /= W; const dx = cx - H.x, dz = cz - H.z, d = len(dx, dz) || 1;
-    const s = Math.pow(W, P_.weightPow) / (d + P_.distAdd) * (1 + P_.ahead * (dx * fx + dz * fz) / d);
-    if (s > bs) { bs = s; best = { members, cx, cz }; }
+    const s = Math.pow(W, P_.weightPow) / (d + P_.distAdd) * (1 + P_.ahead * (dx * fx + dz * fz) / d) * (d < L.hunt.skipR ? .01 : 1); // packs already close are left to the lightning (taken only if nothing else is left)
+    if (s > bs) { bs = s; best = { members, cx, cz, dPrev: 1e9 }; }
   }
-  H.target = best; H.sinceHit = 0;
+  H.target = best; H.sinceHit = 0; H.thru = 0;
 }
 function kill(e) {
   if (e.nest) {
@@ -226,12 +226,19 @@ function step(dt) {
   const over = H.cap > CP.on;
   // follow the target pack's middle as it moves; packs already close are left to the lightning
   if (H.target) { const T_ = H.target; T_.members = T_.members.filter(m => m.nest ? !m.dead : m.hp > 0); let W = 0, cx = 0, cz = 0; for (const m of T_.members) { const w = m.w || 1; W += w; cx += m.x * w; cz += m.z * w; } if (W) { T_.cx = cx / W; T_.cz = cz / W; } }
-  if (!H.target || !H.target.members.length || len(H.target.cx - H.x, H.target.cz - H.z) < hu.skipR) chooseTarget();
-  else if (H.sinceHit > hu.retarget) { stats.stalls++; chooseTarget(); }
+  // a pass: dive at the pack's middle; once through it (or past the closest point, if the turn couldn't bring it in), hold the
+  // heading for `through` metres so the pass carries out the far side, then pick the next pack
+  if (H.thru > 0) { H.thru -= vmax * dt; if (H.thru <= 0) chooseTarget(); }
+  else if (!H.target || !H.target.members.length) chooseTarget();
+  else { // a stall is no hits for a while without closing in (a long leg across the map isn't one)
+    const T_ = H.target, dc = len(T_.cx - H.x, T_.cz - H.z);
+    if (H.sinceHit > hu.retarget && dc >= T_.dPrev) { stats.stalls++; chooseTarget(); }
+    else { if (dc < hu.passR || (dc < hu.skipR && dc > T_.dPrev)) { H.thru = hu.through; stats.passes++; } T_.dPrev = dc; }
+  }
   if (ctl.dash && H.dashCd <= 0) { ctl.dash = false; chooseTarget(); H.dashT = L.dash.time; H.dashCd = L.dash.cd; if (H.target) { const dx = H.target.cx - H.x, dz = H.target.cz - H.z, d = len(dx, dz) || 1; H.vx = dx / d * vmax; H.vz = dz / d * vmax; } burst(H.x, ridgeH(H.x, H.z) + .6, H.z, 0x80e8ff, 24, 8, .4, 1); } else ctl.dash = false;
   // steer: turn the velocity smoothly towards the target with a gentle weave, pushed softly off the walls, at constant speed
-  let dx = 0, dz = 0; if (H.target) { dx = H.target.cx - H.x; dz = H.target.cz - H.z; } else { dx = Math.cos(stats.t * .7) * 15 - H.x; dz = Math.sin(stats.t * 1.1) * 10 - H.z; }
-  let d = len(dx, dz) || 1; dx /= d; dz /= d; const wv = Math.sin(stats.t * 2) * hu.weave; dx += -dz * wv; dz += dx * wv;
+  let dx = 0, dz = 0; if (H.thru > 0) { dx = H.vx; dz = H.vz; } else if (H.target) { dx = H.target.cx - H.x; dz = H.target.cz - H.z; } else { dx = Math.cos(stats.t * .7) * 15 - H.x; dz = Math.sin(stats.t * 1.1) * 10 - H.z; }
+  let d = len(dx, dz) || 1; dx /= d; dz /= d; const wv = H.thru > 0 ? 0 : Math.sin(stats.t * 2) * hu.weave; [dx, dz] = [dx - dz * wv, dz + dx * wv];
   const wx = AX - hu.wall, wz = AZ - hu.wall;
   const ax = H.x + H.vx * .5, az = H.z + H.vz * .5; if (ax < -wx) dx += (-wx - ax) * .5; if (ax > wx) dx -= (ax - wx) * .5; if (az < -wz) dz += (-wz - az) * .5; if (az > wz) dz -= (az - wz) * .5;
   // turn the heading towards the wanted one at a limited rate (rad/s), so even a target straight behind brings it round
@@ -385,7 +392,7 @@ addEventListener('resize', resize); resize();
 
 const DT = 1 / 60;
 function sim(s) { for (let i = 0; i < s / DT; i++) step(DT); }
-window.__look = { sim, ctl, H, stats: () => ({ ...stats, clean: sector.clean / MAXR, sector: sector.n, sectorT: sector.t, times: [...sector.times], pressure: pressure() / L.pressure.cap, avgPressure: stats.pressSum / Math.max(stats.t, .01), wavesLeft: nests.reduce((s, n) => s + (n.dead ? 0 : n.waves), 0), nestsAlive: nests.filter(n => !n.dead).length }) };
+window.__look = { sim, ctl, H, mobs, nests, step: () => step(DT), stats: () => ({ ...stats, clean: sector.clean / MAXR, sector: sector.n, sectorT: sector.t, times: [...sector.times], pressure: pressure() / L.pressure.cap, avgPressure: stats.pressSum / Math.max(stats.t, .01), wavesLeft: nests.reduce((s, n) => s + (n.dead ? 0 : n.waves), 0), nestsAlive: nests.filter(n => !n.dead).length }) };
 newSector(); sim(+(q.get('warm') || 0));
 const paused = q.get('pause') === '1'; let last = performance.now(), acc = 0;
 function frame(now) {
