@@ -38,20 +38,23 @@ numbers in `src/data/proto.js`), ride it, then port what works to the main game 
 ### The hero: a fast melee knight (Torchlight Infinite feel)
 
 - **Speed is the feeling.** The hero dashes from enemy to enemy. That sense of speed is what maps to the bike, so **effort
-  drives movement speed, attack speed and how often the hero dashes.**
+  drives movement speed, attack speed and how fast the Dash comes back.**
 - **A wide auto-swinging arc** in front, the hero turning to face the best target. The swing is big enough that facing never
   matters to the player.
-- **Automatic dash or leap** to a target out of reach, landing with an area hit. Ranged enemies are dashed to first.
-- **Ranged enemies** are handled by: the dash going to them first; them walking in to medium range rather than kiting; their
-  big shots telegraphed (Dodge or Ward); gems that give melee reach (a travelling sword wave, a thrown shield) as build options.
+- **Dash is a button, not automatic** (owner's call after the first play, Dec 2026: the automatic dash every couple of seconds made
+  the hero spike about between targets). Press it and the hero leaps at a target out of reach (archers and elites first), landing
+  with an area hit.
+- **Ranged enemies** are handled by: the Dash leaping to them first; them walking in to medium range rather than kiting; their
+  big shots telegraphed (Dash or Ward); gems that give melee reach (a travelling sword wave, a thrown shield) as build options.
 - **Ranged builds come later** as Main gems (the Main gem already defines the build); the game still does all moving and aiming.
 
 ### Defence: two buttons, both non-directional
 
-- **Dodge:** big telegraphs are **marked on the floor** (a red area that fills, then hits). Dodge rolls the hero out of it, with
-  invulnerability frames. The game picks the direction.
+- **Dash doubles as the dodge:** big telegraphs are **marked on the floor** (a red area that fills, then hits). If one is on the
+  hero, Dash rolls out of it (the game picks the direction); otherwise it leaps at a target. Both are invulnerable. **One cooldown
+  for both** is the point: spend the Dash to get at an archer and you have no dodge for a few seconds, so Ward is the backup.
 - **Ward:** press to raise a **bubble** round the hero for about a second. It soaks everything, from every side. A longer cooldown
-  than Dodge.
+  than Dash.
 - **Either button answers any big telegraph.** Never more than one to react to at a time.
 - **Generous and readable:** a telegraph fills over about 1.5 s, has a sound and an icon over the hero, and a miss costs around
   15–20% of your life, not 35–50%. Chip damage from ordinary enemies is for armour and life, not buttons.
@@ -85,7 +88,7 @@ numbers in `src/data/proto.js`), ride it, then port what works to the main game 
 
 | Kept | Changed | Dropped |
 |---|---|---|
-| `src/data/` and the balance tools; gems, supports, the tree, items, drops; saves; input and RIDE plumbing; KayKit characters; the dungeon generator, room roles, junctions | Melee strike becomes a wide arc with automatic dash; packs become waves from every side; rooms bigger and more open; autopilot chases and dashes instead of standing at reach | The Knight's Shield (block, parry, posture), Roll replaced by Dodge, the telegraph colour scheme (one floor telegraph colour, Dodge or Ward), hazards you avoid by moving (poison pools, melee-range death blasts become floor telegraphs) |
+| `src/data/` and the balance tools; gems, supports, the tree, items, drops; saves; input and RIDE plumbing; KayKit characters; the dungeon generator, room roles, junctions | Melee strike becomes a wide arc with automatic dash; packs become waves from every side; rooms bigger and more open; autopilot chases and dashes instead of standing at reach | The Knight's Shield (block, parry, posture), Roll replaced by Dash, the telegraph colour scheme (one floor telegraph colour, Dash or Ward), hazards you avoid by moving (poison pools, melee-range death blasts become floor telegraphs) |
 
 ## Still to decide
 
@@ -103,17 +106,17 @@ One level in its own page, so the main game is untouched. It has:
 - the run setup screen (length, three modifiers)
 - a straight line of rooms and corridors built from the dungeon pieces
 - waves through the far door, from behind and out of the floor
-- the knight's arc swing and automatic dash
+- the knight's arc swing and the Dash button (leap in, or roll out of a slam)
 - archers, runners and a brute elite whose slam is a floor telegraph
-- Dodge and Ward
+- Dash and Ward
 - power from keys or a slider driving speed, Surge, a treasure-monster event and a cursed shrine
 - loot tallied by rarity at the end
 
 **What to judge on the bike** (phone on the bars, 30 minutes):
 
 1. Does riding harder *feel* faster?
-2. Are Dodge and Ward easy to hit while working hard?
+2. Are Dash and Ward easy to hit while working hard? Does sharing the Dash between attack and escape feel like a good choice or a chore?
 3. Does a treasure monster make you want to sprint?
 4. Do you want another run?
 
-Controls: W and S (or the slider) set power, Space dodges, E wards, Shift surges. Touch has buttons and a slider.
+Controls: W and S (or the slider) set power, Space dashes, E wards, Shift surges. Touch has buttons and a slider.

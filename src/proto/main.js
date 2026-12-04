@@ -1,5 +1,5 @@
 // Next-phase prototype (/proto/, docs/next-phase.md): one run, room by room. The game moves and aims the hero; the rider sets
-// power (effort → speed, swing rate, dash rate, Surge) and presses Dodge or Ward when a red floor slam is coming.
+// power (effort → speed, swing rate, dash rate, Surge) and presses Dash (leap in, or roll out of a red floor slam) or Ward.
 // Self-contained on purpose: it shares rendering, models, fx and sound with the main game but none of its game code.
 // Every gameplay number is in src/data/proto.js.
 import './proto.css';
@@ -26,19 +26,19 @@ const RCOL = { normal: 0xdddddd, magic: 0x6a7aff, rare: 0xffee55, unique: 0xff8a
 hemi.intensity = 1; scene.fog.near = 34; scene.fog.far = 70;
 const roomL = [0, 1].map(() => { const l = new T.PointLight(0xffa860, 0, 26, 1.2); scene.add(l); return l; });
 
-// ---- input: power, Dodge, Ward, Surge (keys, touch buttons, the slider) ----
-const inp = { power: D.startPower, up: false, down: false, surge: false, dodge: false, ward: false };
+// ---- input: power, Dash, Ward, Surge (keys, touch buttons, the slider) ----
+const inp = { power: D.startPower, up: false, down: false, surge: false, dash: false, ward: false };
 addEventListener('keydown', e => {
   const k = e.key.toLowerCase(); audio();
   if (k === 'w' || k === 'arrowup') inp.up = true; else if (k === 's' || k === 'arrowdown') inp.down = true;
-  else if (k === ' ') { inp.dodge = true; e.preventDefault(); } else if (k === 'e') inp.ward = true; else if (k === 'shift') inp.surge = true;
+  else if (k === ' ') { inp.dash = true; e.preventDefault(); } else if (k === 'e') inp.ward = true; else if (k === 'shift') inp.surge = true;
 });
 addEventListener('keyup', e => {
   const k = e.key.toLowerCase();
   if (k === 'w' || k === 'arrowup') inp.up = false; else if (k === 's' || k === 'arrowdown') inp.down = false; else if (k === 'shift') inp.surge = false;
 });
 const press = (id, f, up) => { const b = $(id); b.addEventListener('pointerdown', e => { e.preventDefault(); audio(); f(); }); if (up) for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, up); };
-press('bDodge', () => { inp.dodge = true; }); press('bWard', () => { inp.ward = true; });
+press('bDash', () => { inp.dash = true; }); press('bWard', () => { inp.ward = true; });
 press('bSurge', () => { inp.surge = true; }, () => { inp.surge = false; });
 $('pw').addEventListener('input', e => { inp.power = +e.target.value; });
 
@@ -52,7 +52,7 @@ function curve(c, f) {
 }
 
 // ---- state ----
-const H = { x: 0, z: 0, face: Math.PI, life: D.hero.life, max: D.hero.life, swingT: 0, swingN: 0, dashCd: 0, dash: null, dodgeCd: 0, dodgeT: 0, dvx: 0, dvz: 0,
+const H = { x: 0, z: 0, face: Math.PI, life: D.hero.life, max: D.hero.life, swingT: 0, swingN: 0, dashCd: 0, dash: null, dodgeT: 0, dvx: 0, dvz: 0,
   wardCd: 0, wardT: 0, surge: D.surge.max, surging: false, lock: 0, m: null };
 const R = { phase: 'setup', len: 'medium', mods: new Set(), types: [], idx: 0, wave: 0, waveT: 0, loot: {}, lootMul: 1, cnt: 1, dmg: 1, spd: 1, kills: 0, t: 0, ev: null, clearT: 0, endT: 0 };
 let E = [], shots = [], teles = [], drops = [], corpses = [];
@@ -93,7 +93,7 @@ function startRun(len, mods) {
   E = []; shots = []; teles = []; drops = []; corpses = [];
   layout(R.types.length); buildLevel(scene);
   if (!H.m) heroModel();
-  Object.assign(H, { x: LV.start.x, z: LV.start.z, face: Math.PI, life: H.max, swingT: 0, dashCd: 0, dash: null, dodgeCd: 0, dodgeT: 0, wardCd: 0, wardT: 0, surge: D.surge.max, lock: 0 });
+  Object.assign(H, { x: LV.start.x, z: LV.start.z, face: Math.PI, life: H.max, swingT: 0, dashCd: 0, dash: null, dodgeT: 0, wardCd: 0, wardT: 0, surge: D.surge.max, lock: 0 });
   play(H.m, 'Idle');
   Object.assign(R, { phase: 'walk', idx: 0, wave: 0, waveT: 0, kills: 0, t: 0, ev: null, clearT: 0, endT: 0, loot: { normal: 0, magic: 0, rare: 0, unique: 0 } });
   $('setup').classList.remove('show'); $('end').classList.remove('show');
@@ -138,7 +138,7 @@ function spawnWave() {
 
 function hurtH(dmg, label) {
   if (R.phase !== 'room' && R.phase !== 'walk') return;
-  if (H.dodgeT > 0) { floatT(H.x, 2.4, H.z, 'DODGED', '#ffb060', 13); return; }
+  if (H.dodgeT > 0 || H.dash) { floatT(H.x, 2.4, H.z, 'DODGED', '#ffb060', 13); return; }
   if (H.wardT > 0) { floatT(H.x, 2.4, H.z, 'WARD', '#8ac8ff', 13); SFX.block(); bubble.material.opacity = .6; return; }
   dmg = Math.round(dmg); H.life -= dmg; floatT(H.x, 2.2, H.z, '-' + dmg, '#ff5a4a', label ? 18 : 12); SFX.hurt();
   if (H.life <= 0) { H.life = 0; R.phase = 'dead'; R.endT = 2.2; play(H.m, 'Death_A', { once: true }); }
@@ -174,10 +174,10 @@ function update(dt) {
   H.surging = want && H.surge > 0 && (R.phase === 'room' || R.phase === 'walk');
   if (H.surging) H.surge = Math.max(0, H.surge - D.surge.drain * dt); else if (f < D.surge.rest) H.surge = Math.min(D.surge.max, H.surge + D.surge.refill * dt);
   const mv = mvK * (H.surging ? D.surge.move : 1), at = atK * (H.surging ? D.surge.attack : 1);
-  H.dashCd -= dt * daK; H.dodgeCd -= dt; H.wardCd -= dt; H.wardT -= dt; H.lock -= dt;
+  H.dashCd -= dt * daK; H.wardCd -= dt; H.wardT -= dt; H.lock -= dt;
   if (H.life > 0) H.life = Math.min(H.max, H.life + (R.phase === 'walk' ? D.hero.walkRegen : D.hero.regen) * dt);
 
-  if (R.phase === 'dead') { R.endT -= dt; if (R.endT <= 0) finish(false); inp.dodge = inp.ward = false; return; }
+  if (R.phase === 'dead') { R.endT -= dt; if (R.endT <= 0) finish(false); inp.dash = inp.ward = false; return; }
   buttons(dt);
   let moving = false;
 
@@ -188,7 +188,7 @@ function update(dt) {
     if (d < .35 || H.dash.t <= 0) {
       const dd = D.hero.dash; for (const e of [...E]) if (Math.hypot(e.x - H.x, e.z - H.z) < dd.radius) hitFoe(e, D.hero.swing.dmg * dd.dmg);
       ringFx(H.x, H.z, dd.radius, 0xffb040, .35); SFX.thud(); flashLight(H.x, H.z, 0xffa040, 2, .25);
-      play(H.m, 'Melee_1H_Attack_Chop', { once: true, speed: 1.6 }); H.lock = .35; H.dash = null; H.dashCd = dd.cd;
+      play(H.m, 'Melee_1H_Attack_Chop', { once: true, speed: 1.6 }); H.lock = .35; H.dash = null;
     }
   } else if (R.phase === 'walk') {
     const prev = LV.rooms[R.idx - 1], next = room() || null;
@@ -200,10 +200,7 @@ function update(dt) {
     const tg = pickTarget();
     if (tg) {
       const d = dist(H, tg), sw = D.hero.swing, dd = D.hero.dash;
-      if (H.dashCd <= 0 && d > dd.min && d < dd.range && mv > 0 && (tg.k === 'archer' || d > sw.reach + 2)) {
-        const ux = (tg.x - H.x) / d, uz = (tg.z - H.z) / d;
-        H.dash = { x: tg.x - ux * 1.1, z: tg.z - uz * 1.1, t: .6 }; H.face = Math.atan2(ux, uz); SFX.dash(); play(H.m, 'Dodge_Forward', { once: true, speed: 1.8 }); H.lock = .3;
-      } else if (d > sw.reach * .8) {
+      if (d > sw.reach * .8) {
         if (stepTo(H, tg.x, tg.z, D.hero.speed * mv, dt) > .1 && mv > 0) { moving = true; H.face = Math.atan2(tg.x - H.x, tg.z - H.z); }
       }
       if (!H.dash) {
@@ -223,21 +220,35 @@ function update(dt) {
 }
 
 function buttons() {
-  if (inp.dodge && H.dodgeCd <= 0) {
-    const dd = D.hero.dodge; let ax = 0, az = 1;
-    const th = teles.find(t => Math.hypot(H.x - t.x, H.z - t.z) < t.r + .5);
-    if (th) { const dx = H.x - th.x, dz = H.z - th.z, d = Math.hypot(dx, dz); if (d > .3) { ax = dx / d; az = dz / d; } else { const a = rand(0, 6.28); ax = Math.cos(a); az = Math.sin(a); } }
+  // Dash: roll out of a floor slam if one is on the hero, else leap at the best target in range, else a short roll on the spot.
+  if (inp.dash && H.dashCd <= 0 && !H.dash && H.dodgeT <= 0) {
+    const dd = D.hero.dash; H.dashCd = dd.cd; SFX.dash();
     for (const t of teles) if (t.t <= dd.window) t.dodged = true;
-    H.dodgeT = dd.time; H.dvx = ax * dd.dist / dd.time; H.dvz = az * dd.dist / dd.time; H.dodgeCd = dd.cd; H.dash = null;
-    H.face = Math.atan2(ax, az); play(H.m, 'Dodge_Forward', { once: true, speed: 1.5 }); SFX.dash();
+    const th = teles.find(t => Math.hypot(H.x - t.x, H.z - t.z) < t.r + .5), tg = th ? null : leapTarget();
+    if (tg) {
+      const d = dist(H, tg), ux = (tg.x - H.x) / d, uz = (tg.z - H.z) / d;
+      H.dash = { x: tg.x - ux * 1.1, z: tg.z - uz * 1.1, t: .6 }; H.face = Math.atan2(ux, uz); play(H.m, 'Dodge_Forward', { once: true, speed: 1.8 }); H.lock = .3;
+    } else {
+      let ax = -Math.sin(H.face), az = -Math.cos(H.face);
+      if (th) { const dx = H.x - th.x, dz = H.z - th.z, d = Math.hypot(dx, dz); if (d > .3) { ax = dx / d; az = dz / d; } else { const a = rand(0, 6.28); ax = Math.cos(a); az = Math.sin(a); } }
+      H.dodgeT = dd.roll; H.dvx = ax * dd.dist / dd.roll; H.dvz = az * dd.dist / dd.roll;
+      H.face = Math.atan2(ax, az); play(H.m, 'Dodge_Forward', { once: true, speed: 1.5 });
+    }
   }
   if (inp.ward && H.wardCd <= 0) { H.wardT = D.hero.ward.time; H.wardCd = D.hero.ward.cd; bubble.material.opacity = .5; SFX.flask(); play(H.m, 'Melee_Blocking', { once: true }); H.lock = .4; }
-  inp.dodge = inp.ward = false;
+  inp.dash = inp.ward = false;
 }
 
 function pickTarget() {
   let best = null, bs = 1e9;
   for (const e of E) { if (e.rise > 0 || e.k === 'goblin') continue; const s = dist(H, e) - (e.k === 'archer' ? 5 : 0) - (e.d.elite ? 1.5 : 0); if (s < bs) { bs = s; best = e; } }
+  return best;
+}
+// The Dash's leap target: archers and elites first, then whatever is furthest in range (closing the gap is the point).
+function leapTarget() {
+  const dd = D.hero.dash; let best = null, bs = -1e9;
+  for (const e of E) { if (e.rise > 0 || e.k === 'goblin') continue; const d = dist(H, e); if (d < dd.min || d > dd.range) continue;
+    const s = (e.k === 'archer' ? 20 : 0) + (e.d.elite ? 10 : 0) + d; if (s > bs) { bs = s; best = e; } }
   return best;
 }
 function swing(at) {
@@ -405,7 +416,7 @@ function hud() {
   $('room').textContent = R.phase === 'setup' ? 'Prototype' : R.phase === 'room' ? `Room ${R.idx + 1}/${n} · ${R.types[R.idx]}` : R.idx < n ? `To room ${R.idx + 1}/${n}` : 'To the exit';
   $('loot').innerHTML = Object.entries(R.loot).filter(([, v]) => v).map(([r, v]) => `<b class="r-${r}">${v} ${r}</b>`).join('');
   const cd = (id, v, max) => { const b = $(id); b.querySelector('i').style.height = (clamp(v / max, 0, 1) * 100) + '%'; b.classList.toggle('ready', v <= 0); };
-  cd('bDodge', H.dodgeCd, D.hero.dodge.cd); cd('bWard', H.wardCd, D.hero.ward.cd);
+  cd('bDash', H.dashCd, D.hero.dash.cd); cd('bWard', H.wardCd, D.hero.ward.cd);
   const ev = R.ev, box = $('event');
   if (ev && !ev.done && ev.kind) {
     box.style.display = 'block';
