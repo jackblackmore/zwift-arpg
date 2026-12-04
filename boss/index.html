@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#000">
+<title>Watt Dungeon: boss fight v1</title>
+</head>
+<body>
+<div id="view"></div>
+<div id="tl"><a href="../">◂ HOME</a><div id="score">SCORE: 0</div><div id="combo"></div><div id="bossL">BOSS: THE FIREWALL - 100%</div></div>
+<div id="tr"><div id="sector">SECTOR: <b>QUARANTINE NODE</b></div><div id="perf"></div><button id="fx">FX: HIGH</button></div>
+<div id="banner"></div>
+<div id="bl">
+  <div id="icons"><button id="iDash" class="ic" title="Dash (Space)">»</button><button id="iSurge" class="ic gold" title="Overdrive (Shift)">⚡</button><div class="ic" title="Lightning arcs">↯</div><div class="ic violet" title="Orbit dives">⟲</div></div>
+  <div id="stage">KINETIC PHAGE - STAGE <span id="stageN">3</span> <button data-s="1">1</button><button data-s="2">2</button><button data-s="3">3</button></div>
+  <div class="row"><span>SURGE: <b id="surgeS">READY</b></span><i class="bar"><i id="surgeB"></i></i></div>
+  <div class="row"><span>DASH: <b id="dashS">READY</b></span><i class="bar dash"><i id="dashB"></i></i></div>
+</div>
+<div id="br">
+  <div class="ctl"><select id="ride"><option value="">MANUAL</option><option value="intervals">RIDE: INTERVALS</option></select> <input id="eff" type="range" min="0" max="1" step=".01"></div>
+  <div id="watts"><span id="w">0W</span><i class="sun"></i></div>
+  <div id="gate">GATE: IDLE</div><div id="cad">CADENCE: 90 RPM</div>
+  <div id="ivL">INTERVAL BOSS</div><i class="bar iv"><i id="ivB"></i></i><div id="ivT"></div>
+</div>
+<div id="rot">Turn your phone sideways ↻</div>
+<script type="module" src="/src/boss/main.js"></script>
+</body>
+</html>

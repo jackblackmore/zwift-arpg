@@ -10,13 +10,13 @@ const BUILD = { version: `${major}.${minor}.${git('rev-list --count HEAD') || 0}
 
 // Relative base so the build works on GitHub Pages under /zwift-arpg/ and anywhere else.
 // Pages: the ARPG at the root, the original pedal-driven demo at /pedal/, the asset gallery at /gallery/, the map viewer at /maps/,
-// the next-phase prototype at /proto/ (docs/next-phase.md), the art-style tests at /style/, the movement demos at /motion/, the spark movement sandbox at /spark/, the look test at /look/.
+// the next-phase prototype at /proto/ (docs/next-phase.md), the art-style tests at /style/, the movement demos at /motion/, the spark movement sandbox at /spark/, the look test at /look/, the boss fight test at /boss/.
 export default defineConfig({
   base: './',
   define: { __BUILD__: JSON.stringify(BUILD) },
   server: { host: true },
   build: {
     chunkSizeWarningLimit: 800,
-    rollupOptions: { input: { main: resolve(__dirname, 'index.html'), pedal: resolve(__dirname, 'pedal/index.html'), gallery: resolve(__dirname, 'gallery/index.html'), maps: resolve(__dirname, 'maps/index.html'), proto: resolve(__dirname, 'proto/index.html'), style: resolve(__dirname, 'style/index.html'), motion: resolve(__dirname, 'motion/index.html'), spark: resolve(__dirname, 'spark/index.html'), look: resolve(__dirname, 'look/index.html') } },
+    rollupOptions: { input: { main: resolve(__dirname, 'index.html'), pedal: resolve(__dirname, 'pedal/index.html'), gallery: resolve(__dirname, 'gallery/index.html'), maps: resolve(__dirname, 'maps/index.html'), proto: resolve(__dirname, 'proto/index.html'), style: resolve(__dirname, 'style/index.html'), motion: resolve(__dirname, 'motion/index.html'), spark: resolve(__dirname, 'spark/index.html'), look: resolve(__dirname, 'look/index.html'), boss: resolve(__dirname, 'boss/index.html') } },
   },
 });
