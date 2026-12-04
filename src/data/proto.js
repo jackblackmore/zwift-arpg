@@ -17,10 +17,11 @@ export const PROTO = {
     life: 200, regen: 3, walkRegen: 15, speed: 6.2, // walkRegen: life per second in the corridors (recovery between rooms)
     // The swing: a wide arc in front (`arc` radians), `reach` units, every `every` s at 1× attack speed.
     swing: { dmg: 13, reach: 2.7, arc: 2.6, every: .62 },
-    // Dash: one button, `cd` s cooldown at 1× (effort speeds it up). On a floor telegraph it rolls out of it (invulnerable for
-    // `roll` s, `dist` units); otherwise it leaps at the best target `min`..`range` away (archers and elites first), invulnerable on
-    // the way, landing for `dmg` × swing damage in `radius`. Either way a slam landing within `window` s of the press misses.
-    dash: { cd: 3, range: 11, min: 3, speed: 30, dmg: 1.6, radius: 2.6, roll: .45, dist: 4.5, window: .9 },
+    // Dash: one button, `cd` s cooldown at 1× (effort speeds it up). A burst of `dist` units at `speed` toward the best target within
+    // `range` (archers and elites first; with a floor slam on the hero, the nearest enemy), straight through anything in the way,
+    // cutting each enemy within `cut` of the path for `dmg` × swing damage. Invulnerable throughout; a slam landing within `window` s
+    // of the press misses.
+    dash: { cd: 3, dist: 7, range: 14, speed: 28, dmg: 1.6, cut: 1.5, window: .9 },
     ward: { cd: 8, time: 1.3 },              // a bubble that soaks everything for `time`
   },
 
