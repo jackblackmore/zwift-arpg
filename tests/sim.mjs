@@ -1867,16 +1867,23 @@ try {
     check(steady.wall + ints.wall <= 2 && steady.stalls + ints.stalls <= 4, `spark: no wall-hugging or circling (wall ${steady.wall + ints.wall}, stalls ${steady.stalls + ints.stalls})`);
     check(easy.errors.length + steady.errors.length + ints.errors.length === 0, 'spark: no page errors');
   }
-  // ---------- Look test (/look/): draws, and the hero keeps swooping through packs without sticking to the walls ----------
-  for (const qs of ['eff=0.45', 'eff=0.9&surge=1']) {
-    const { page, errors } = await open(`/look/?${qs}&pause=1`);
-    const r = await page.evaluate(() => { window.__look.sim(60); return window.__look.stats(); });
-    check(r.kills > 80 && r.stalls <= 6, `look ${qs}: the hero keeps clearing (${r.kills} kills, ${r.stalls} stalls in 60 s)`);
-    check(r.wall < 300, `look ${qs}: doesn't stick to the walls (${r.wall} frames at the edge)`);
-    check(errors.length === 0, `look ${qs}: no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
-    if (process.env.SCREENSHOT) await page.screenshot({ path: process.env.SCREENSHOT.replace(/\.png$/, `-look.png`) });
-    await page.close();
+  // ---------- Look test (/look/): the hunter-seeker keeps on top of the nests' waves, and power x effort clears faster ----------
+  {
+    const runs = {};
+    for (const qs of ['pow=0.6&eff=0.3', 'pow=1.5&eff=0.8', 'ride=rolling&surge=1']) {
+      const { page, errors } = await open(`/look/?${qs}&pause=1`);
+      const r = runs[qs] = await page.evaluate(() => { window.__look.sim(150); return window.__look.stats(); });
+      check(r.kills > 150 && r.stalls <= 8, `look ${qs}: the hero keeps clearing (${r.kills} kills, ${r.stalls} stalls in 150 s)`);
+      check(r.wall < 300, `look ${qs}: doesn't stick to the walls (${r.wall} frames at the edge)`);
+      check(errors.length === 0, `look ${qs}: no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
+      if (process.env.SCREENSHOT && qs.startsWith('ride')) await page.screenshot({ path: process.env.SCREENSHOT.replace(/\.png$/, `-look.png`) });
+      await page.close();
+    }
+    const weak = runs['pow=0.6&eff=0.3'], strong = runs['pow=1.5&eff=0.8'], ride = runs['ride=rolling&surge=1'];
+    check(strong.times.length > weak.times.length && strong.avgPressure < weak.avgPressure, `look: power x effort clears faster (sectors ${weak.times.length} -> ${strong.times.length}, pressure ${weak.avgPressure.toFixed(2)} -> ${strong.avgPressure.toFixed(2)})`);
+    check(ride.climbs >= 1 && ride.sprints >= 1, `look: the rolling ride sets off climbs and sprints (${ride.climbs}, ${ride.sprints})`);
   }
+
   // ---------- Asset gallery ----------
   {
     const { page, errors } = await open('/gallery/');
