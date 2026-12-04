@@ -102,6 +102,8 @@ fight design). Don't start porting without the owner's go-ahead.
 
 - **Art-style tests** (`/style/`, `src/style/`, Dec 2026): the same room, hero, wave, loot and floor telegraph in five candidate styles made entirely in code (no imported models), to choose a direction away from KayKit: 1 Watt Golem, 2 Neon, 3 Voxel, 4 Diorama, 5 Papercraft. Tabs or keys 1–5; the effort slider and Surge show how each reacts. `npm test` checks each draws. **Your call:** which style (or which two to take further).
 
+- **Movement demos** (`/motion/`, `src/motion/`, Dec 2026): after the owner picked neon and asked for a hero that moves, a test of an autopilot where the hero never stops: it picks the line through the pack that hits the most, dives along it, overshoots and banks round (speed, turn rate and damage from effort; Dash snaps onto the best line at double speed; Surge pulls the pack in and warps the grid). Two looks on the same autopilot: a predator cell and a living ship with drones, each with stages 1–3 showing growth. The readout shows hits per pass, passes and kills per minute, wall hits and stalls; `npm test` checks the autopilot keeps hitting without wall-hugging or circling. **Open question:** effort barely changes kills yet (faster passes but wider loops), so it needs to pay off more before this goes further. **Your call:** cell or ship.
+
 ---
 
 ## Step 1: Gems v1 ✅
