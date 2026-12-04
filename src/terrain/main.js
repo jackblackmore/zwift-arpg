@@ -210,7 +210,10 @@ function step(dt) {
   else { dx = Math.cos(stats.t * .3) * 15 - H.x; dz = Math.sin(stats.t * .45) * 9 - H.z; }
   // the magnet: a mob ahead that a small course correction would reach gets steered at, rather than threading the gap to the pack's middle
   { const M = S_.magnet; let best = null, bs = 1e9; for (const e of hittable()) { const ox = e.x - H.x, oz = e.z - H.z, o = len(ox, oz); if (o > M.r || o < .5) continue; const an = Math.abs(Math.atan2(Math.sin(Math.atan2(oz, ox) - H.hd), Math.cos(Math.atan2(oz, ox) - H.hd))); if (an > M.angle) continue; const sc = an + o * M.perDist; if (sc < bs) { bs = sc; best = e; } }
-    if (best) { dx = best.x - H.x; dz = best.z - H.z; stats.magnet += dt; } }
+    if (best) { // in a tight group, aim towards the group's middle rather than the mob on its edge (the tighter, the stronger the pull)
+      const TG = M.tight; let n = 0, cx = 0, cz = 0; for (const e of hittable()) if ((e.x - best.x) ** 2 + (e.z - best.z) ** 2 < TG.r * TG.r) { n++; cx += e.x; cz += e.z; }
+      const k = TG.pull * Math.max(0, Math.min(1, (n - 1) / (TG.full - 1))), ax = best.x + (cx / n - best.x) * k, az = best.z + (cz / n - best.z) * k;
+      dx = ax - H.x; dz = az - H.z; stats.magnet += dt; } }
   let d = len(dx, dz) || 1; dx /= d; dz /= d; const wv = H.thru > 0 ? 0 : Math.sin(stats.t * 1.7) * S_.weave; [dx, dz] = [dx - dz * wv, dz + dx * wv];
   const wx = AX - S_.wall, wz = AZ - S_.wall, la = Math.min(1, H.sp / 25) * .6, ax_ = H.x + fx * H.sp * la, az_ = H.z + fz * H.sp * la;
   if (ax_ < -wx) dx += (-wx - ax_) * .3; if (ax_ > wx) dx -= (ax_ - wx) * .3; if (az_ < -wz) dz += (-wz - az_) * .3; if (az_ > wz) dz -= (az_ - wz) * .3;
