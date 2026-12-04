@@ -1,0 +1,4 @@
+/* terrain test: the gradient readout above the watts (amber going up, cyan on a descent) */
+#grade{font:800 22px/1 ui-monospace,monospace;color:#cde;margin-bottom:4px;transition:color .3s}
+#grade.up{color:#ffb040;text-shadow:0 0 10px #f80}
+#grade.down{color:#60f0ff;text-shadow:0 0 10px #4cf}

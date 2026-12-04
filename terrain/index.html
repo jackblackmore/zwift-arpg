@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#000">
+<title>Watt Dungeon: terrain test v1</title>
+</head>
+<body>
+<div id="view"></div>
+<div id="tl"><a href="../">◂ HOME</a><b>TERRAIN TEST v1</b><span id="sector"></span></div>
+<div id="tr"><div>PRESSURE <i class="bar press"><i id="pressB"></i></i></div><div id="nests"></div></div>
+<div id="banner"></div>
+<div id="bl">
+  <div class="row">HERO POWER <b id="powV"></b><input id="pow" type="range" min="0.4" max="2" step="0.05" value="1"></div>
+  <div class="row">SPEED <span id="spdS"></span><i class="bar"><i id="spdB"></i></i></div>
+  <div class="row">SURGE <span id="surgeS"></span><i class="bar"><i id="surgeB"></i></i></div>
+  <div class="row">FLOW <span id="flowS"></span><i class="bar flow"><i id="flowB"></i></i></div>
+  <div class="row"><button id="cam">CAM: FIXED</button><select id="course"><option value="easy">EASY SPIN</option><option value="rolling">ROLLING</option><option value="punchy">PUNCHY</option></select><select id="ride"><option value="">MANUAL</option><option value="easy">RIDE: EASY</option><option value="steady">RIDE: STEADY</option><option value="intervals">RIDE: INTERVALS</option><option value="responsive">RIDE: RESPONSIVE</option></select></div>
+</div>
+<div id="br"><div id="grade"></div><div id="watts"></div><div id="zone"></div><input id="eff" type="range" min="0" max="1" step="0.01" value="0.55"><div class="btns"><button id="surge">⚡ SURGE</button></div></div>
+<div id="rot">Turn your phone sideways ↻</div>
+<script type="module" src="/src/terrain/main.js"></script>
+</body>
+</html>
