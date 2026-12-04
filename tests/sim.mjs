@@ -48,7 +48,7 @@ async function open(path) {
   page.on('console', m => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) errors.push(m.text()); });
   await page.setViewport({ width: 1100, height: 700 });
   await page.goto(`http://localhost:${PORT}${path}`, { waitUntil: 'load' });
-  await page.waitForFunction(() => window.__gal || window.__maps || window.__styleReady || window.__motionReady || window.__sparkReady || window.__lookReady || window.__bossReady || (window.__proto && window.__proto.ready()) || (window.__dbg && (!window.__dbg.ready || window.__dbg.ready())), { timeout: 20000 });
+  await page.waitForFunction(() => window.__gal || window.__maps || window.__styleReady || window.__motionReady || window.__sparkReady || window.__lookReady || window.__terrainReady || window.__bossReady || (window.__proto && window.__proto.ready()) || (window.__dbg && (!window.__dbg.ready || window.__dbg.ready())), { timeout: 20000 });
   // Loading uses the random stream a varying number of times (models and the map arrive in whatever order the network gives), so
   // restart it once the page is ready: every check then sees the same maps, packs and rolls on every run. The idle page draws none.
   await page.evaluate(() => window.__reseed());
@@ -1883,6 +1883,24 @@ try {
     const weak = runs['pow=0.6&eff=0.3'], strong = runs['pow=1.5&eff=0.8'], ride = runs['ride=rolling&surge=1'];
     check(strong.times.length > weak.times.length && strong.avgPressure < weak.avgPressure, `look: power x effort clears faster (sectors ${weak.times.length} -> ${strong.times.length}, pressure ${weak.avgPressure.toFixed(2)} -> ${strong.avgPressure.toFixed(2)})`);
     check(ride.climbs >= 1 && ride.sprints >= 1, `look: the rolling ride sets off climbs and sprints (${ride.climbs}, ${ride.sprints})`);
+  }
+  // ---------- Terrain test (/terrain/): power is thrust, mobs are gradient; courses keep easy rides easy ----------
+  {
+    const runs = {};
+    for (const qs of ['course=easy&ride=easy', 'course=rolling&ride=steady', 'course=rolling&eff=0.3', 'course=punchy&ride=responsive']) {
+      const { page, errors } = await open(`/terrain/?${qs}&pause=1`);
+      const r = runs[qs] = await page.evaluate(() => { window.__terrain.sim(150); return window.__terrain.stats(); });
+      check(r.stalls <= 2 && r.wall < 300, `terrain ${qs}: no circling or wall-hugging (${r.stalls} stalls, ${r.wall} frames at the edge)`);
+      check(r.engaged / r.t > .1 && r.descents >= 5, `terrain ${qs}: rides into groups and down the far side (${(r.engaged / r.t * 100).toFixed(0)}% in contact, ${r.descents} descents)`);
+      check(errors.length === 0, `terrain ${qs}: no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
+      if (process.env.SCREENSHOT && qs.startsWith('course=punchy')) await page.screenshot({ path: process.env.SCREENSHOT.replace(/\.png$/, `-terrain.png`) });
+      await page.close();
+    }
+    const easy = runs['course=easy&ride=easy'], steady = runs['course=rolling&ride=steady'], weak = runs['course=rolling&eff=0.3'], punchy = runs['course=punchy&ride=responsive'];
+    check(easy.gradeMax <= .0301 && easy.avgPressure < .7, `terrain: the easy course stays easy (gradient up to ${(easy.gradeMax * 100).toFixed(1)}%, pressure ${easy.avgPressure.toFixed(2)} on an easy ride)`);
+    check(steady.avgSpeed > weak.avgSpeed * 1.3 && steady.avgPressure < weak.avgPressure, `terrain: more power, more speed and on top of the spawns (speed ${weak.avgSpeed.toFixed(1)} -> ${steady.avgSpeed.toFixed(1)}, pressure ${weak.avgPressure.toFixed(2)} -> ${steady.avgPressure.toFixed(2)})`);
+    check(punchy.gradeMax > .06 && steady.gradeMax <= .0601, `terrain: courses cap the gradient (rolling ${(steady.gradeMax * 100).toFixed(1)}%, punchy ${(punchy.gradeMax * 100).toFixed(1)}%)`);
+    check(steady.avgPressure < .7 && punchy.avgPressure < .8, `terrain: a steady or responsive rider keeps on top (pressure ${steady.avgPressure.toFixed(2)}, ${punchy.avgPressure.toFixed(2)})`);
   }
 
   // ---------- Boss fight (/boss/): holding the interval breaks the shield and hurts the boss; easy riding doesn't ----------
