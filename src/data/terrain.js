@@ -28,6 +28,21 @@ export const COURSES = {
   easy: { name: 'EASY SPIN', maxGrade: .03, spawn: [['drift', 11]] },
   rolling: { name: 'ROLLING', maxGrade: .06, spawn: [['drift', 15], ['shoal', 18]] },
   punchy: { name: 'PUNCHY', maxGrade: .09, spawn: [['shoal', 12], ['drift', 22]] },
+  // practice fields (see FIELDS): fixed layouts, no spawning, for judging the flyer on its own
+  field_line: { name: 'FIELD: LINE', maxGrade: .06, spawn: [], field: 'line' },
+  field_ring: { name: 'FIELD: RING', maxGrade: .06, spawn: [], field: 'ring' },
+  field_scatter: { name: 'FIELD: SCATTER', maxGrade: .06, spawn: [], field: 'scatter' },
+  field_clump: { name: 'FIELD: CLUMPS', maxGrade: .06, spawn: [], field: 'clump' },
 };
+// practice fields: mobs in fixed layouts that stay put (a hit knocks them, then they drift back); each respawns at its spot `respawn` s after it dies
+export const FIELDS = {
+  respawn: 4, hp: 1.5,
+  line: { n: 14, from: [-26, 0], to: [26, 0] },
+  ring: { n: 16, r: 12 },
+  scatter: { n: 24, inset: 6 },
+  clump: { per: 8, r: 2.5, at: [[-20, -8], [20, -8], [0, 12]] },
+};
+// the track overlay (TRACK button): the last `secs` of the flyer's path; a near miss is a mob that came within nearR of the hit reach and wasn't hit
+export const TRACK = { secs: 20, nearR: 2.5 };
 // ride scripts ([seconds, effort] repeating); 'responsive' is a rider who pushes as a group comes up ahead and eases on the far side
 export const TERRAIN_RIDES = { steady: [[1, .6]], easy: [[1, .35]], intervals: [[30, .5], [20, .9]], responsive: { base: .5, perWeight: .035, max: .95, look: 9 } };
