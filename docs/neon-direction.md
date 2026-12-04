@@ -31,6 +31,7 @@ After v4.2 the owner felt the flyer had lost the spark's organic momentum, and a
   - **Formations are terrain:** drifts (loose, slow: flat road) and shoals (tight roaming schools that scatter when hit and regroup: punchy kickers). Ideas agreed for later: juggernaut (a long climb through armour), tide (a headwind front), leech (latches on, adds drag until shaken off), bloom (grows and splits into shoals), **drafting** (sit in a fleeing shoal's wake for less resistance, then jump out of it with a sprint).
   - **Spawning is course design:** what comes in sets the ride's character.
 - **Easy rides must always be possible.** Courses (easy spin, rolling, punchy) cap the gradient and set the mix; later a node or map choice at the start picks the ride.
+- **Order of work (owner, Dec 2026): nail the flyer mechanics first** (how it moves, glides, loops, dives and connects with mobs, how power feels), on a simple field of mobs. Gameplay layers (formation types, drafting, showing what's coming, courses as nodes, progression) go on only once the flyer is a solid framework. Don't build them ahead of that.
 - **Keep it safe for the legs:** resistance ramps (at most 5%/s here), caps per course.
 
 ## How the owner likes to work
