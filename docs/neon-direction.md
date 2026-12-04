@@ -52,17 +52,17 @@ The core loop the owner agreed:
   - It recedes when pressure is above 60% and jumps back 4 units on an overrun.
   - A purge floods the map blue, then red floods back for the next sector.
   - This is drawn in the grid shader (`clean` uniform, wavy glowing edge).
-- **Autopilot (v4, ideas from the owner's Gemini demo)**
-  - Targets packs: mobs within 5 of each other, scored by weight^1.15 ÷ (distance + 6) with a bonus for being ahead. An open nest scores 8 when pressure is under 50%.
-  - Steering is angular: the heading turns towards the target at a limited rate in rad/s, scaled with speed boosts so the turning circle stays constant.
+- **Autopilot (v4 from the owner's Gemini demo; v4.1-4.2 fixes)**
+  - Targets packs: mobs within 5 of each other, scored by weight^1.15 ÷ (distance + 3), no bonus for being ahead (so it finishes a pack). An open nest scores 8 when pressure is under 50%.
+  - Each pack is a pass: dive at the middle; once through (within 1.5, or past the closest point after closing in) hold the heading 4 units out the far side, then pick again. Don't go back to retargeting whenever it's near a pack: it retargeted every frame and skimmed the edges (v4.1).
+  - Steering is angular: the heading turns towards the target at a limited rate in rad/s. It brakes into hard turns (`hunt.brake`) and the turn rate rises as speed drops, so it makes hairpins at a pack, not wide loops through empty space (v4.2: in contact range 3-14% of the time before, 14-48% after; a test checks over 10%).
   - It weaves gently, with a soft look-ahead push off the walls.
-  - Packs already within 5 units are skipped and left to the lightning, so it flows on instead of looping back.
   - Earlier velocity-lerp steering got stuck when a target was directly behind; don't go back to it.
 - **Damage**
-  - Lightning does most of the killing: every 0.5 s it hits the 2 nearest targets within 5 + 5 × effort, at 0.5 × hit damage.
-  - Contact hits along the path are a bonus. Hit damage = 2 × power × (0.6 + 0.8 × effort), × Flow, × climb.
+  - Lightning only while Surging (the owner never wanted it always on; it will be tied to power and Surge later): every 0.5 s it hits the 2 nearest targets within 5 + 5 × effort, at 0.5 × hit damage, and hit chains need Surge too.
+  - Contact hits along the path do the killing otherwise. Hit damage = 2 × power × (0.6 + 0.8 × effort), × Flow, × climb.
 - **Flow:** riding at 50–85% of FTP builds a damage multiplier up to ×1.6; it fades outside that band.
-- **Capacitor:** riding above 90% of FTP charges it. While it's above 20%, the lightning is overcharged: ×1.8 rate, one more target, ×1.3 damage. It drains slowly, so it carries through recoveries.
+- **Capacitor:** riding above 90% of FTP charges it. While it's above 20%, the Surge lightning is overcharged: ×1.8 rate, one more target, ×1.3 damage. It drains slowly, so it carries through recoveries.
 - **Effort:** effort 0–1 maps to a share of FTP (`relPerEffort` 1.3, FTP 250, so watts = 325 × effort). Zones on the HUD follow.
 - **Events**
   - Climb: 8 s held 0.12 above a 40 s rolling average raises a ridge under the nearest nest and gives ×1.4 damage. Holding 30 s reaches the summit: −2 waves, and mobs nearby are purged.
@@ -95,7 +95,7 @@ The core loop the owner agreed:
 
 ## Next steps (agreed or proposed)
 
-1. **Owner feedback on v4 movement:** done in v4 is the smooth flow, lightning and Flow/Capacitor. Tweak on request.
+1. **Owner feedback on v4 movement:** done in v4 is the smooth flow, lightning and Flow/Capacitor; v4.1-4.2 fixed skimming and empty loops and made lightning Surge-only. Tweak on request; tying lightning to power is the owner's to design.
 2. **The boss event in the look test (agreed in principle):**
    - Every 3rd purged sector, the Firewall rises from the centre instead of nests.
    - The hero orbits it and the interval mechanic from `/boss/` applies.
