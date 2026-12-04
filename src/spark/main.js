@@ -11,13 +11,13 @@ import { rng, glowSprite, particles } from '../motion/lib.js';
 import { SPARK, SPARK_WORLD as W, SPARK_RIDES } from '../data/spark.js';
 
 const q = new URLSearchParams(location.search), $ = id => document.getElementById(id);
-const rand = rng(424242); Math.random = () => rand();
+const rand = rng(+(q.get('seed') || 424242)); Math.random = () => rand();
 const K = { ...SPARK }; // live-tunable copy
 
 // ---- scene
 const renderer = new T.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1)); $('view').appendChild(renderer.domElement);
 const scene = new T.Scene(); scene.background = new T.Color(0x01030a);
-const cam = new T.PerspectiveCamera(55, 1, .1, 600);
+const cam = new T.PerspectiveCamera(50, 1, .1, 600);
 const composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, cam));
 const bloom = new UnrealBloomPass(new T.Vector2(256, 256), 1.25, .5, .08); composer.addPass(bloom);
 
@@ -36,12 +36,6 @@ const ground = new T.Mesh(new T.PlaneGeometry(W.size * 2 + 200, W.size * 2 + 200
       c = mix(c, vec3(.25, .05, .2) * (g1 + g2), edge);
       gl_FragColor = vec4(c * fade, 1.); }`,
 })); scene.add(ground);
-// Landmarks: thin pylons of light scattered across the map, so speed shows as things flying past.
-{
-  const n = 260, m = new T.InstancedMesh(new T.BoxGeometry(.25, 1, .25), new T.MeshBasicMaterial({ color: 0x1a5aa0, transparent: true, opacity: .7, blending: T.AdditiveBlending, depthWrite: false }), n), o = new T.Object3D();
-  for (let i = 0; i < n; i++) { const h = 2 + Math.random() * 9; o.position.set((Math.random() - .5) * W.size * 2.2, h / 2, (Math.random() - .5) * W.size * 2.2); o.scale.set(1, h, 1); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }
-  scene.add(m);
-}
 const fx = particles(scene, 900);
 
 // ---- packs and enemies (instanced rings: magenta grunts, orange elites)
@@ -64,7 +58,7 @@ function placePack(p) {
 }
 
 // ---- the spark
-const S = { x: 0, z: 0, a: 0, v: 14, w: 0, phase: 'line', pack: null, aim: null, outD: 0, lineT: 0, stalled: false };
+const S = { x: 0, z: 0, a: 0, va: 0, v: 14, w: 0, brake: 0, snap: 0, phase: 'line', pack: null, aim: null, outD: 0, lineT: 0, stalled: false };
 const ctl = { eff: +(q.get('eff') ?? .6), ride: q.get('ride') || '', jumpT: 0 };
 const stats = { t: 0, kills: 0, passes: 0, packs: 0, speedSum: 0, wall: 0, stalls: 0, travel: 0, passHits: 0, hitsPerPass: [] };
 const trace = [];
@@ -104,7 +98,7 @@ function newPass() {
 }
 
 function steer(dt) {
-  let want = 0; const wmax = K.turnRate * K.tightness;
+  let want = 0; const wmax = K.turnRate * K.tightness * Math.min(K.slowTurn, Math.max(1, 30 / Math.max(S.v, 1))); S.brake = 0;
   if (S.phase === 'out') { S.outD -= S.v * dt; if (S.outD <= 0) newPass(); }
   else if (!S.aim || S.aim.hp <= 0) { if (S.phase === 'dive') { S.phase = 'out'; S.outD = K.overshoot.base + K.overshoot.perSpeed * S.v; } else newPass(); }
   else {
@@ -113,7 +107,9 @@ function steer(dt) {
     else {
       const R = S.v / wmax, s = Math.sign(diff) || 1, cx = S.x + Math.cos(S.a) * R * s, cz = S.z - Math.sin(S.a) * R * s;
       want = Math.hypot(S.aim.x - cx, S.aim.z - cz) < R * .92 ? 0 : diff * 4;
-      S.phase = Math.abs(diff) < .25 ? 'dive' : 'line';
+      const was = S.phase; S.phase = Math.abs(diff) < .25 ? 'dive' : 'line';
+      if (S.phase === "line" && Math.abs(diff) > .9) S.brake = K.brake * S.v / 30;
+      if (was === 'line' && S.phase === 'dive') S.snap = 1; // lined up: whip out of the turn
       if (S.phase === 'line') { S.lineT += dt; if (S.lineT > 5 && !S.stalled) { S.stalled = true; stats.stalls++; } if (S.lineT > 1.5 && (S.lineT % .5) < dt) { const b = chooseAim(S.pack); if (b) S.aim = b; } }
     }
   }
@@ -129,9 +125,9 @@ function step(dt) {
   steer(dt);
   // speed: effort is the only thrust; turning scrubs it
   const P = power(), scrub = K.turnCost * Math.abs(S.w) * S.v * .15;
-  S.v = Math.max(K.minSpeed, S.v + (K.thrust * P / Math.max(S.v, 8) - K.drag * S.v - scrub) * dt);
-  S.a += S.w * dt;
-  const px = S.x, pz = S.z; S.x += Math.sin(S.a) * S.v * dt; S.z += Math.cos(S.a) * S.v * dt;
+  S.v = Math.max(K.minSpeed, S.v + (K.thrust * P / Math.max(S.v, 8) - K.drag * S.v - scrub - S.brake) * dt);
+  S.a += S.w * dt; S.va += wrap(S.a - S.va) * Math.min(1, dt * K.slip);
+  const px = S.x, pz = S.z; S.x += Math.sin(S.va) * S.v * dt; S.z += Math.cos(S.va) * S.v * dt;
   if (Math.abs(S.x) > W.size || Math.abs(S.z) > W.size) { S.x = Math.max(-W.size, Math.min(W.size, S.x)); S.z = Math.max(-W.size, Math.min(W.size, S.z)); stats.wall++; }
   stats.speedSum += S.v * dt;
   if (!S.pack || Math.hypot(centroid(S.pack)[0] - S.x, centroid(S.pack)[1] - S.z) > 30) stats.travel += dt;
@@ -163,25 +159,32 @@ function step(dt) {
   trace.push([+S.x.toFixed(1), +S.z.toFixed(1), S.phase[0]]); if (trace.length > 2400) trace.shift();
 }
 
-// ---- spark visuals: core, halo, a stretched streak at speed, a trail of light
+// ---- spark visuals: core, halo, a body that points where the spark faces (so the slide shows), a stretched streak, a trail
 const core = glowSprite(0xffffff, 1.6), halo = glowSprite(0x40c8ff, 3.5); scene.add(core, halo);
+const body = new T.Mesh(new T.CircleGeometry(.6, 20).rotateX(-Math.PI / 2), addM(0xa0f0ff)); body.position.y = .55; scene.add(body);
 const streak = new T.Mesh(new T.CylinderGeometry(.12, .5, 1, 8, 1, true).rotateX(Math.PI / 2), addM(0x80e0ff)); scene.add(streak);
-const camAt = new T.Vector3(), camPos = new T.Vector3(0, 30, 30), o3 = new T.Object3D(); let camInit = false, frameN = 0;
+const camAt = new T.Vector3(), o3 = new T.Object3D(); let camInit = false, frameN = 0, squash = 0;
 function draw(dt) {
-  frameN++; const sp = S.v, dx = Math.sin(S.a), dz = Math.cos(S.a);
+  frameN++; const sp = S.v, dx = Math.sin(S.va), dz = Math.cos(S.va), turn = Math.abs(S.w);
   const bob = Math.sin(stats.t * 9) * .08;
   core.position.set(S.x, .7 + bob, S.z); halo.position.copy(core.position); halo.scale.setScalar(2.4 + ctl.eff * 1.4 + Math.sin(stats.t * 20) * .3);
-  streak.position.set(S.x - dx * sp * .045, .6, S.z - dz * sp * .045); streak.rotation.y = S.a; streak.scale.set(1, 1, sp * .09); streak.material.opacity = Math.min(1, sp / 35);
-  if (dt > 0) for (let i = 0; i < 2; i++) fx.trail(S.x - dx * i * .3, S.z - dz * i * .3, 0x40c8ff, .5);
-  // speed lines: specks just ahead that the camera rushes past
-  if (dt > 0 && Math.random() < sp / 40) { const a = S.a + (Math.random() - .5) * 1.6, r = 8 + Math.random() * 12; fx.trail(S.x + Math.sin(a) * r, S.z + Math.cos(a) * r, 0x204060, .6); }
-  // chase camera: behind and above, looking ahead; pulls back and widens with speed
-  const look = new T.Vector3(S.x + dx * (4 + sp * .25), 0, S.z + dz * (4 + sp * .25));
-  const want = new T.Vector3(S.x - dx * (9 + sp * .25), 16 + sp * .32, S.z - dz * (9 + sp * .25));
-  if (!camInit) { camPos.copy(want); camAt.copy(look); camInit = true; }
-  const k = 1 - Math.exp(-Math.max(dt, 1 / 60) * 3); camPos.lerp(want, k); camAt.lerp(look, k * 1.5);
-  cam.position.copy(camPos); cam.lookAt(camAt); cam.fov = Math.min(78, 50 + sp * .55); cam.updateProjectionMatrix();
-  groundU.spark.value.set(S.x, 0, S.z); groundU.camp.value.copy(camPos);
+  // stretched along the facing when fast, squashed round and swollen at the slow point of a turn
+  squash += ((turn > 1 ? Math.min(1, (turn - 1) / 2) * Math.max(0, 1 - sp / 30) : 0) - squash) * Math.min(1, dt * 8);
+  const len = 1 + Math.min(1.6, sp / 28) * (1 - squash), wid = 1 / Math.sqrt(len) + squash * .5;
+  body.position.x = S.x; body.position.z = S.z; body.rotation.y = S.a; body.scale.set(wid, 1, len);
+  streak.position.set(S.x - dx * sp * .045, .6, S.z - dz * sp * .045); streak.rotation.y = S.va; streak.scale.set(1, 1, sp * .09); streak.material.opacity = Math.min(1, sp / 35);
+  if (dt > 0) {
+    // the trail is flung outward through a turn
+    const side = Math.sign(S.w) || 0, fling = Math.min(6, turn * sp * .08);
+    for (let i = 0; i < 2; i++) fx.spray(S.x - dx * i * .3, S.z - dz * i * .3, -dz * side * fling, dx * side * fling, 0x40c8ff, .5);
+    if (S.snap > 0) { fx.burst(S.x, S.z, 0xc0f4ff, 18, 9, .45); S.snap = 0; } // the whip out of a turn
+  }
+  // camera: a fixed angle (north stays up) that follows with a little lead and pulls back gently with speed
+  const lead = .35, look = new T.Vector3(S.x + dx * sp * lead, 0, S.z + dz * sp * lead);
+  if (!camInit) { camAt.copy(look); camInit = true; }
+  camAt.lerp(look, 1 - Math.exp(-Math.max(dt, 1 / 60) * 2.2));
+  const h = 20 + sp * .25; cam.position.set(camAt.x, h, camAt.z + h * .62); cam.lookAt(camAt);
+  groundU.spark.value.set(S.x, 0, S.z); groundU.camp.value.copy(cam.position);
   let gi = 0, ei = 0;
   for (const p of packs) for (const e of p.members) {
     if (e.hp <= 0) continue; o3.position.set(e.x, .25 + Math.sin(stats.t * 3 + e.ph) * .1, e.z); o3.rotation.set(0, e.elite ? stats.t : 0, 0); o3.scale.setScalar(1); o3.updateMatrix();
@@ -207,7 +210,7 @@ effEl.value = ctl.eff; effEl.oninput = () => { ctl.eff = +effEl.value; $('ride')
 $('ride').value = ctl.ride; $('ride').onchange = e => { ctl.ride = e.target.value; };
 $('jump').onclick = () => { ctl.jumpT = SPARK_RIDES.jump.time; };
 $('tuneB').onclick = () => { $('tune').classList.toggle('on'); $('tuneB').classList.toggle('on'); };
-const TUNE = [['tightness', 'Loop tightness', .3, 1, .05], ['turnRate', 'Turn rate', 1, 5, .1], ['turnCost', 'Turn cost', 0, 3, .1], ['hitCost', 'Hit cost', 0, 3, .1], ['eliteCost', 'Elite cost', 0, 20, 1], ['thrust', 'Thrust', 150, 450, 10]];
+const TUNE = [['tightness', 'Loop tightness', .3, 1, .05], ['turnRate', 'Turn rate', 1, 5, .1], ['turnCost', 'Turn cost', 0, 3, .1], ['hitCost', 'Hit cost', 0, 3, .1], ['eliteCost', 'Elite cost', 0, 20, 1], ['thrust', 'Thrust', 150, 450, 10], ['slip', 'Slide (low = more)', 1, 12, .5], ['brake', 'Brake into turns', 0, 50, 2], ['slowTurn', 'Slow-turn tightening', 1, 3, .1]];
 for (const [key, label, min, max, st] of TUNE) {
   const l = document.createElement('label'), v = document.createElement('b'), i = document.createElement('input');
   i.type = 'range'; i.min = min; i.max = max; i.step = st; i.value = K[key]; v.textContent = K[key];
