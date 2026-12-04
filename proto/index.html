@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#050405">
+<title>Watt Dungeon: next-phase prototype</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+</head>
+<body>
+<div id="view"></div>
+<canvas id="o2d"></canvas>
+
+<div id="top" class="hud">
+  <a href="../" class="chip">◂ GAME</a>
+  <span id="room">—</span>
+  <span id="loot"></span>
+</div>
+<div id="bars" class="hud">
+  <div class="bar life"><i id="lifeI"></i><span id="lifeT"></span></div>
+  <div class="bar surge"><i id="surgeI"></i><span>SURGE</span></div>
+</div>
+<div id="event" class="hud"><b id="evT"></b><div class="bar ev"><i id="evI"></i></div><span id="evS"></span></div>
+<div id="cue" class="hud">! DODGE / WARD</div>
+
+<div id="power" class="hud">
+  <div id="pwT">175 W</div>
+  <div id="pwP">70% FTP</div>
+  <input id="pw" type="range" min="0" max="450" step="5" value="175" aria-label="Power (watts)">
+  <div id="pwM">speed ×1.00</div>
+</div>
+<div id="acts" class="hud">
+  <button id="bSurge" class="act surge">⚡<small>SURGE</small></button>
+  <button id="bWard" class="act ward">◯<small>WARD</small><i></i></button>
+  <button id="bDodge" class="act dodge">»<small>DODGE</small><i></i></button>
+</div>
+
+<div id="setup" class="screen show">
+  <div class="card">
+    <h1>Next-phase prototype</h1>
+    <p class="sub">One run, room by room. Ride harder to go faster. Dodge or Ward the red floor slams.</p>
+    <h2>Length</h2>
+    <div id="lens" class="row"></div>
+    <h2>Modifiers <small>(more danger, more loot)</small></h2>
+    <div id="mods" class="row"></div>
+    <button id="go" class="big" disabled>LOADING…</button>
+    <p class="keys">Keys: W / S power · Space dodge · E ward · Shift surge</p>
+  </div>
+</div>
+<div id="end" class="screen">
+  <div class="card">
+    <h1 id="endT">Run complete</h1>
+    <p id="endS" class="sub"></p>
+    <div id="endL"></div>
+    <button id="again" class="big">NEW RUN</button>
+  </div>
+</div>
+<script type="module" src="/src/proto/main.js"></script>
+</body>
+</html>

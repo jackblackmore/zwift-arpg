@@ -47,7 +47,7 @@ async function open(path) {
   page.on('console', m => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) errors.push(m.text()); });
   await page.setViewport({ width: 1100, height: 700 });
   await page.goto(`http://localhost:${PORT}${path}`, { waitUntil: 'load' });
-  await page.waitForFunction(() => window.__gal || window.__maps || (window.__dbg && (!window.__dbg.ready || window.__dbg.ready())), { timeout: 20000 });
+  await page.waitForFunction(() => window.__gal || window.__maps || (window.__proto && window.__proto.ready()) || (window.__dbg && (!window.__dbg.ready || window.__dbg.ready())), { timeout: 20000 });
   // Loading uses the random stream a varying number of times (models and the map arrive in whatever order the network gives), so
   // restart it once the page is ready: every check then sees the same maps, packs and rolls on every run. The idle page draws none.
   await page.evaluate(() => window.__reseed());
@@ -974,6 +974,37 @@ try {
     console.log('  seed:', JSON.stringify(q));
     check(q.seed === 7 && q.rooms === r.layout7.rooms && q.start.join() === r.layout7.start.join(), 'seed: ?seed=7 plays the same layout the map viewer shows for seed 7');
     check(g.errors.length === 0, `seed: no page errors${g.errors.length ? ': ' + g.errors.slice(0, 3).join(' | ') : ''}`);
+  }
+
+  // ---------- Next-phase prototype (/proto/, docs/next-phase.md): a run room by room, effort, Dodge and Ward ----------
+  {
+    const { page, errors } = await open('/proto/');
+    const r = await page.evaluate(() => {
+      const X = window.__proto, out = {};
+      // Dodge and Ward each beat a floor slam; doing nothing takes the hit.
+      X.start('short'); X.inp.power = 0; X.sim(5);
+      let l0 = X.H.life; X.slamOnHero(.5); X.sim(20); out.miss = X.H.life < l0 - 30;
+      X.H.life = X.H.max; l0 = X.H.life; X.slamOnHero(.5); X.inp.dodge = true; X.sim(20); out.dodge = X.H.life >= l0 - 1;
+      X.H.life = X.H.max; l0 = X.H.life; X.slamOnHero(.5); X.sim(3); X.inp.ward = true; X.sim(20); out.ward = X.H.life >= l0 - 1;
+      // Effort: coasting stands still, riding hard is faster than riding easy.
+      const walk = w => { X.start('short'); X.inp.power = w; const z0 = X.H.z; X.sim(15); return z0 - X.H.z; };
+      out.coast = walk(0) < .05; out.faster = walk(300) > walk(150) * 1.2;
+      // A whole short run at a steady 110% FTP, the hero invulnerable so it measures the flow, not the balance.
+      X.start('short'); X.inp.power = 275; let rooms = 0, guard = 0;
+      while (X.R.phase !== 'done' && guard++ < 400) { X.H.life = X.H.max; X.sim(30); rooms = Math.max(rooms, X.R.idx); }
+      out.run = { phase: X.R.phase, rooms, kills: X.R.kills, secs: Math.round(X.R.t), loot: X.R.loot };
+      out.done = X.R.phase === 'done' && document.getElementById('end').classList.contains('show');
+      return out;
+    });
+    console.log('  proto:', JSON.stringify(r));
+    check(r.miss && r.dodge && r.ward, 'proto: a floor slam hits unless the hero dodges or wards');
+    check(r.coast && r.faster, 'proto: coasting stands still and riding harder moves faster');
+    check(r.done && r.run.rooms === 3 && r.run.kills > 20, 'proto: a short run plays through every room to the end screen');
+    check(errors.length === 0, `proto: no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
+    if (process.env.SCREENSHOT) { // mid-fight in the prototype (SCREENSHOT-proto.png)
+      await page.evaluate(() => { const X = window.__proto; X.start('short'); X.inp.power = 275; X.sim(140); X.H.life = X.H.max; X.slamOnHero(1.2); });
+      await new Promise(res => setTimeout(res, 500)); await page.screenshot({ path: process.env.SCREENSHOT.replace(/\.png$/, '-proto.png') });
+    }
   }
 
   // ---------- Balance pass 2 (step 7): power per system, builds, elites, effective life by type (pure maths; the arena sweeps are npm run arena) ----------
