@@ -25,6 +25,17 @@ Status: ✅ done · ▶ next · ☐ later
 | 11 | Crypt Trial boss (workout fight, RIDE mode) | ☐ |
 | 12 | Bluetooth (Zwift Ride, KICKR) | ☐ |
 
+## ⚠️ New direction (Dec 2026): read `docs/next-phase.md` first
+
+After playing on a phone, the owner and Claude changed direction: **one ride is one run, room by room**; the game does all moving
+and aiming (a fast melee knight with a wide auto-swinging arc and an automatic dash); the rider does effort (speed, swing rate, dash
+rate, Surge, effort events such as a treasure monster) and two non-directional buttons, **Dodge** and **Ward**, for red floor
+telegraphs. Parry, the directional shield and posture are dropped. The long grind (gear, gems, the tree, crafting, maps as loot) stays.
+
+**Next:** the owner rides the prototype at `/proto/` (`src/proto/`, numbers in `src/data/proto.js`) on the turbo, then we decide
+what to port into the main game. **Paused until then:** step 3⅞ part 2, step 10's time budget and step 11 below (they assume the old
+fight design). Don't start porting without the owner's go-ahead.
+
 ## Where we're up to (handover, late Nov 2026)
 
 **The game today:** a melee knight in the Ashen Crypt, five levels deep, every one built: **Crypt Halls** (skeleton warriors and runners; the skeleton knight), the **Ossuary** (archers in one-tile corridors; the bone archer captain), **Flooded Tombs** (bloaters, poison pools; the plague bloat), **Bone Gardens** (necromancers that raise the fallen: kill them first; the high necromancer, now and then the Pale Warden) and **Throne Approach** (bone knights whose shields you open with a parry; the King's lieutenant, now and then the Pale Warden). Levels are rooms and corridors with roles (combat, elite, treasure, rest, guardian) on the door signs, set pieces, fog gates on the guardian and elite rooms, and the RIDE autopilot stops at junctions for a D-pad choice. Fights are Sekiro-style timing: the Sword auto-attacks; the Knight's Shield blocks and parries (posture), Roll from level 1, stagger and finishers on guardians and rares, guardian channels you break, telegraphs by colour and sound (🟡 parry, 🔴 heavy, 🟣 unblockable, 🔵 channel, 🟢 a necromancer raising). Gems, supports, shrines, the passive tree (64 nodes, 4 keystones), armour and resistances and the gear rework are in. The start is deliberately hard; the owner's last play: **"much better, I have to use the shield and little surges or I die."** `/maps/` shows layouts by seed and level; `/gallery/` the KayKit assets.

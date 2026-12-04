@@ -1,0 +1,52 @@
+:root{--gold:#c8a25a;--ink:#e6dcc6;--dim:#8a7f6a;--line:#4a3a2a;--panel:#0f0b09f2}
+html,body{margin:0;height:100%;background:#050405;overflow:hidden;touch-action:none;font-family:'JetBrains Mono',monospace;color:var(--ink);-webkit-user-select:none;user-select:none}
+#view canvas{display:block;position:fixed;inset:0}
+#o2d{position:fixed;inset:0;z-index:1;pointer-events:none}
+.hud{position:fixed;z-index:3}
+button,.chip{font:800 12px Cinzel,serif;letter-spacing:.08em;color:var(--ink);background:#1a120ccc;border:1px solid var(--line);border-radius:6px;padding:8px 12px;cursor:pointer;text-decoration:none}
+button.on{border-color:#ffd23f;box-shadow:0 0 10px #ffd23f88;color:#ffe9a8}
+#top{left:10px;top:10px;display:flex;gap:12px;align-items:center;font-size:12px;text-shadow:0 1px 2px #000}
+#room{font:800 15px Cinzel,serif;color:var(--gold);letter-spacing:.06em}
+#loot b{margin-right:8px}
+.bar{position:relative;height:16px;border:1px solid #3a2a1a;background:#140c08;border-radius:3px;overflow:hidden}
+.bar i{position:absolute;left:0;top:0;bottom:0;width:100%}
+.bar span{position:absolute;inset:0;font:700 10px 'JetBrains Mono';display:flex;align-items:center;justify-content:center;text-shadow:0 1px 2px #000}
+#bars{left:50%;bottom:14px;transform:translateX(-50%);width:min(360px,46vw);display:flex;flex-direction:column;gap:5px}
+.life i{background:linear-gradient(#ff6a5a,#a01010)}
+.surge{height:10px}.surge i{background:linear-gradient(#ffe27a,#d08a10)}.surge.on{box-shadow:0 0 12px #ffd23f}
+#event{left:50%;top:44px;transform:translateX(-50%);width:min(380px,70vw);text-align:center;display:none;text-shadow:0 1px 2px #000}
+#event b{font:800 14px Cinzel,serif;color:#ffd23f;letter-spacing:.08em}
+#event span{font-size:11px;color:var(--dim)}
+.ev{margin:4px 0}.ev i{background:linear-gradient(#ffe27a,#c07010);width:0}
+#event.hot .ev{box-shadow:0 0 12px #ffd23f}
+#cue{left:50%;top:38%;transform:translate(-50%,-50%);font:800 26px Cinzel,serif;color:#ff4040;text-shadow:0 0 14px #ff0000,0 2px 3px #000;display:none;pointer-events:none}
+#power{left:12px;bottom:14px;width:120px;text-align:center;text-shadow:0 1px 2px #000}
+#pwT{font:800 22px Cinzel,serif;color:#fff}
+#pwP{font-size:12px;color:#ffd23f}
+#pwM{font-size:10px;color:var(--dim)}
+#pw{width:100%;margin:8px 0 4px;accent-color:#ffb020;height:28px}
+#acts{right:12px;bottom:14px;display:flex;gap:10px;align-items:flex-end}
+.act{position:relative;width:74px;height:74px;border-radius:50%;font-size:24px;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden}
+.act small{font-size:9px;margin-top:2px}
+.act i{position:absolute;left:0;right:0;bottom:0;height:0;background:#000a;pointer-events:none}
+.act.dodge{width:88px;height:88px;border-color:#ff6a1a}
+.act.ward{border-color:#5aa8ff}
+.act.surge{width:56px;height:56px;border-color:#ffd23f}
+.act.ready{box-shadow:0 0 14px currentColor}
+.screen{position:fixed;inset:0;z-index:10;display:none;align-items:center;justify-content:center;background:#050405d8}
+.screen.show{display:flex}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px 20px;width:min(460px,90vw);max-height:90vh;overflow:auto}
+.card h1{font:800 22px Cinzel,serif;color:var(--gold);margin:0 0 4px}
+.card h2{font:800 13px Cinzel,serif;color:var(--ink);margin:16px 0 6px;letter-spacing:.06em}
+.card h2 small{font:400 11px 'JetBrains Mono';color:var(--dim)}
+.sub{font-size:12px;color:var(--dim);margin:0}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.row button{flex:1;min-width:110px;text-align:left}
+.row button small{display:block;font:400 10px 'JetBrains Mono';color:var(--dim);margin-top:3px;letter-spacing:0}
+.big{display:block;width:100%;margin-top:18px;font-size:16px;padding:12px;border-color:var(--gold)}
+.keys{font-size:10px;color:var(--dim);margin:10px 0 0;text-align:center}
+#endL{display:flex;gap:10px;justify-content:center;margin-top:14px;font-size:13px}
+#endL div{text-align:center;border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-width:56px}
+#endL b{display:block;font-size:20px}
+.r-normal{color:#ddd}.r-magic{color:#8888ff}.r-rare{color:#ffff77}.r-unique{color:#ff9a3c}
+@media (max-width:640px){#power{width:96px}#pwT{font-size:18px}.act{width:62px;height:62px}.act.dodge{width:76px;height:76px}#bars{bottom:auto;top:40px;width:56vw}#event{top:84px}}
