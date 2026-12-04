@@ -8,7 +8,7 @@ export const PROTO = {
   effort: {
     move: { zero: .08, stop: .3, crawl: .35, full: .7, top: 1.2, max: 1.35 },
     attack: { stop: .3, crawl: .6, full: .7, top: 1.2, max: 1.4 },
-    dash: { stop: .3, crawl: .5, full: .7, top: 1.2, max: 1.6 }, // how fast the dash cooldown comes back
+    dash: { stop: .3, crawl: .5, full: .7, top: 1.2, max: 1.6 }, // how fast the Dash button's cooldown comes back
   },
   // Surge: Shift, or riding at `auto` × FTP or above. Drains `drain` per second, refills `refill` per second below `rest` × FTP.
   surge: { max: 100, drain: 14, refill: 7, auto: 1.05, rest: .8, move: 1.25, attack: 1.5, dmg: 1.25 },
@@ -17,10 +17,10 @@ export const PROTO = {
     life: 200, regen: 3, walkRegen: 15, speed: 6.2, // walkRegen: life per second in the corridors (recovery between rooms)
     // The swing: a wide arc in front (`arc` radians), `reach` units, every `every` s at 1× attack speed.
     swing: { dmg: 13, reach: 2.7, arc: 2.6, every: .62 },
-    // Dash: to a target `min`..`range` away, every `cd` s at 1×; lands for `dmg` × swing damage in `radius`.
-    dash: { range: 11, min: 3.6, cd: 2.2, speed: 30, dmg: 1.6, radius: 2.6 },
-    // Dodge: invulnerable for `time`, rolls `dist` out of the telegraph; a slam landing within `window` s of the press misses.
-    dodge: { cd: 3, time: .45, dist: 4.5, window: .9 },
+    // Dash: one button, `cd` s cooldown at 1× (effort speeds it up). On a floor telegraph it rolls out of it (invulnerable for
+    // `roll` s, `dist` units); otherwise it leaps at the best target `min`..`range` away (archers and elites first), invulnerable on
+    // the way, landing for `dmg` × swing damage in `radius`. Either way a slam landing within `window` s of the press misses.
+    dash: { cd: 3, range: 11, min: 3, speed: 30, dmg: 1.6, radius: 2.6, roll: .45, dist: 4.5, window: .9 },
     ward: { cd: 8, time: 1.3 },              // a bubble that soaks everything for `time`
   },
 

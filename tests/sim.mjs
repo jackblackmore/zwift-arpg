@@ -984,7 +984,7 @@ try {
       // Dodge and Ward each beat a floor slam; doing nothing takes the hit.
       X.start('short'); X.inp.power = 0; X.sim(5);
       let l0 = X.H.life; X.slamOnHero(.5); X.sim(20); out.miss = X.H.life < l0 - 30;
-      X.H.life = X.H.max; l0 = X.H.life; X.slamOnHero(.5); X.inp.dodge = true; X.sim(20); out.dodge = X.H.life >= l0 - 1;
+      X.H.life = X.H.max; l0 = X.H.life; X.slamOnHero(.5); X.inp.dash = true; X.sim(20); out.dodge = X.H.life >= l0 - 1;
       X.H.life = X.H.max; l0 = X.H.life; X.slamOnHero(.5); X.sim(3); X.inp.ward = true; X.sim(20); out.ward = X.H.life >= l0 - 1;
       // Effort: coasting stands still, riding hard is faster than riding easy.
       const walk = w => { X.start('short'); X.inp.power = w; const z0 = X.H.z; X.sim(15); return z0 - X.H.z; };
@@ -997,7 +997,7 @@ try {
       return out;
     });
     console.log('  proto:', JSON.stringify(r));
-    check(r.miss && r.dodge && r.ward, 'proto: a floor slam hits unless the hero dodges or wards');
+    check(r.miss && r.dodge && r.ward, 'proto: a floor slam hits unless the hero dashes out or wards');
     check(r.coast && r.faster, 'proto: coasting stands still and riding harder moves faster');
     check(r.done && r.run.rooms === 3 && r.run.kills > 20, 'proto: a short run plays through every room to the end screen');
     check(errors.length === 0, `proto: no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
