@@ -107,7 +107,7 @@ const massNear = (x, z, r) => { let s = 0; for (const m of mobs) if (m.hp > 0 &&
 // ---- the hero: the rider sets the speed (power is thrust), the autopilot only steers
 const H = { flow: 1, x: 0, z: 0, hd: -Math.PI / 2, sp: 14, vx: 0, vz: -14, grade: 0, climbT: 0, descT: 0, target: null, thru: 0, sinceHit: 0, surgeArc: 0, dashT: 0 };
 const ctl = { eff: +(q.get('eff') ?? .55), pow: +(q.get('pow') ?? 1), surge: q.get('surge') === '1', ride: q.get('ride') || '', course: q.get('course') || 'rolling', cam: q.get('cam') || 'fixed' };
-const stats = { t: 0, kills: 0, hits: 0, passes: 0, stalls: 0, engaged: 0, wall: 0, speedSum: 0, gradeSum: 0, gradeMax: 0, gradeMin: 0, descents: 0, pressSum: 0, effSum: 0 };
+const stats = { t: 0, kills: 0, hits: 0, passes: 0, stalls: 0, engaged: 0, wall: 0, speedSum: 0, gradeSum: 0, gradeMax: 0, gradeMin: 0, descents: 0, pressSum: 0, effSum: 0, magnet: 0 };
 let spawns = [];
 function startCourse() {
   for (const m of mobs) scene.remove(m.g); mobs.length = 0; forms.length = 0;
@@ -193,6 +193,9 @@ function step(dt) {
   if (H.thru > 0) { dx = fx; dz = fz; }
   else if (H.target) { const T_ = H.target, k = len(T_.cx - H.x, T_.cz - H.z) / Math.max(H.sp, 1) * S_.lead; dx = T_.cx + T_.vx * k - H.x; dz = T_.cz + T_.vz * k - H.z; }
   else { dx = Math.cos(stats.t * .3) * 15 - H.x; dz = Math.sin(stats.t * .45) * 9 - H.z; }
+  // the magnet: a mob ahead that a small course correction would reach gets steered at, rather than threading the gap to the pack's middle
+  { const M = S_.magnet; let best = null, bs = 1e9; for (const e of hittable()) { const ox = e.x - H.x, oz = e.z - H.z, o = len(ox, oz); if (o > M.r || o < .5) continue; const an = Math.abs(Math.atan2(Math.sin(Math.atan2(oz, ox) - H.hd), Math.cos(Math.atan2(oz, ox) - H.hd))); if (an > M.angle) continue; const sc = an + o * M.perDist; if (sc < bs) { bs = sc; best = e; } }
+    if (best) { dx = best.x - H.x; dz = best.z - H.z; stats.magnet += dt; } }
   let d = len(dx, dz) || 1; dx /= d; dz /= d; const wv = H.thru > 0 ? 0 : Math.sin(stats.t * 1.7) * S_.weave; [dx, dz] = [dx - dz * wv, dz + dx * wv];
   const wx = AX - S_.wall, wz = AZ - S_.wall, la = Math.min(1, H.sp / 25) * .6, ax_ = H.x + fx * H.sp * la, az_ = H.z + fz * H.sp * la;
   if (ax_ < -wx) dx += (-wx - ax_) * .3; if (ax_ > wx) dx -= (ax_ - wx) * .3; if (az_ < -wz) dz += (-wz - az_) * .3; if (az_ > wz) dz -= (az_ - wz) * .3;

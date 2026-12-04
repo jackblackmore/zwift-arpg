@@ -13,7 +13,8 @@ export const TERRAIN = {
   // the autopilot only steers (the rider sets the speed): the heading turns at `turn` rad/s (up to slowTurn x when slower than refSpeed),
   // so loops grow with speed; turning scrubs speed (turnCost). Each pack is a pass: dive at its middle (leading a moving one), and once
   // within passR (or past the closest point inside skipR) carry on `through` metres, then pick again
-  steer: { turn: 2.4, slowTurn: 1.6, refSpeed: 18, turnCost: .06, passR: 2, skipR: 6, through: 6, distAdd: 6, packR: 5, weightPow: 1.15, lead: .6, weave: .2, wall: 12 },
+  steer: { turn: 2.4, slowTurn: 1.6, refSpeed: 18, turnCost: .06, passR: 2, skipR: 6, through: 6, distAdd: 6, packR: 5, weightPow: 1.15, lead: .6, weave: .2, wall: 12,
+    magnet: { r: 9, angle: .6, perDist: .03 } }, // a mob within r ahead and within `angle` rad of the nose is steered at directly (nearest the nose first)
   hit: { r: 1.2, perSpeed: 1 / 10, cd: .3, scatterR: 4 },   // contact damage = speed x perSpeed x hero power x Flow (a drift mob has 1.5 life: one hit at speed 15+)
   // formations: drifts are loose and slow (flat road); shoals are tight schools that roam, scatter when hit and regroup (punchy kickers)
   drift: { n: [7, 11], r: 9, speed: 1.2, hp: 1.5, w: 1 },
