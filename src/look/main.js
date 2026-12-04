@@ -172,13 +172,15 @@ function events(dt) {
 const len = (x, z) => Math.hypot(x, z);
 const hittable = () => [...mobs.filter(m => m.hp > 0 && m.rise <= 0), ...nests.filter(n => !n.dead && n.waves <= 0)];
 function chooseTarget() {
-  let best = null, bs = -1e9; const sp = len(H.vx, H.vz) || 1, fx = H.vx / sp, fz = H.vz / sp, list = hittable(), press = pressure() / L.pressure.cap;
-  for (const e of list) {
-    const dx = e.x - H.x, dz = e.z - H.z, d = len(dx, dz) || 1; let near = 0;
-    if (!e.nest) for (const f of mobs) if (f.hp > 0 && (f.x - e.x) ** 2 + (f.z - e.z) ** 2 < 16) near++;
-    // close and ahead first (kills chain), clusters a little, an open nest when the pressure's under control
-    const s = 1 / (d + 3) + .12 * Math.max(0, (dx * fx + dz * fz) / d) / (d * .1 + 1) + near * .006 + (e.nest ? (press < .5 ? .25 : .02) : 0);
-    if (s > bs) { bs = s; best = e; }
+  // pick a pack, not a mob: how much is in it against how far away it is, with a bonus for being ahead
+  const P_ = L.pack, sp = len(H.vx, H.vz) || 1, fx = H.vx / sp, fz = H.vz / sp, press = pressure() / L.pressure.cap; let best = null, bs = -1e9;
+  for (const e of hittable()) {
+    let W = 0, cx = 0, cz = 0; const members = [];
+    if (e.nest) { members.push(e); W = press < .5 ? P_.nestW : 1; cx = e.x * W; cz = e.z * W; }
+    else for (const f of mobs) if (f.hp > 0 && f.rise <= 0 && (f.x - e.x) ** 2 + (f.z - e.z) ** 2 < P_.r ** 2) { members.push(f); W += f.w; cx += f.x * f.w; cz += f.z * f.w; }
+    cx /= W; cz /= W; const dx = cx - H.x, dz = cz - H.z, d = len(dx, dz) || 1;
+    const s = Math.pow(W, P_.weightPow) / (d + P_.distAdd) * (1 + P_.ahead * (dx * fx + dz * fz) / d);
+    if (s > bs) { bs = s; best = { members, cx, cz }; }
   }
   H.target = best; H.sinceHit = 0;
 }
@@ -209,12 +211,16 @@ function step(dt) {
   const vmax = (hu.speed + hu.speedPerEffort * e_) * (surge ? L.surge.speedMul : 1) * (sprinting ? L.events.sprint.speedMul : 1) * (H.dashT > 0 ? L.dash.mul : 1);
   const force = hu.steer + hu.steerPerEffort * e_;
   H.dashT = Math.max(0, H.dashT - dt); H.dashCd = Math.max(0, H.dashCd - dt); H.sinceHit += dt;
-  const tgDead = !H.target || (H.target.nest ? H.target.dead : H.target.hp <= 0);
-  if (tgDead || H.sinceHit > hu.retarget) { if (!tgDead && H.sinceHit > hu.retarget) stats.stalls++; chooseTarget(); }
-  if (ctl.dash && H.dashCd <= 0) { ctl.dash = false; chooseTarget(); H.dashT = L.dash.time; H.dashCd = L.dash.cd; if (H.target) { const dx = H.target.x - H.x, dz = H.target.z - H.z, d = len(dx, dz) || 1; H.vx = dx / d * vmax; H.vz = dz / d * vmax; } burst(H.x, ridgeH(H.x, H.z) + .6, H.z, 0x80e8ff, 24, 8, .4, 1); } else ctl.dash = false;
+  // follow the pack's middle as it moves; once through it, carry on for a moment and then pick the next (which swings back wide)
+  if (H.target) { const T_ = H.target; T_.members = T_.members.filter(m => m.nest ? !m.dead : m.hp > 0); let W = 0, cx = 0, cz = 0; for (const m of T_.members) { const w = m.w || 1; W += w; cx += m.x * w; cz += m.z * w; } if (W) { T_.cx = cx / W; T_.cz = cz / W; } }
+  if (H.carry > 0) { H.carry -= dt; if (H.carry <= 0) chooseTarget(); }
+  else if (!H.target || !H.target.members.length) chooseTarget();
+  else if (H.sinceHit > hu.retarget) { stats.stalls++; chooseTarget(); }
+  else { const tx = H.target.cx - H.x, tz = H.target.cz - H.z, td = len(tx, tz); if (td < L.pass.r || (td < L.pass.near && tx * H.vx + tz * H.vz < 0)) H.carry = L.pass.carry; }
+  if (ctl.dash && H.dashCd <= 0) { ctl.dash = false; chooseTarget(); H.dashT = L.dash.time; H.dashCd = L.dash.cd; if (H.target) { H.carry = 0; const dx = H.target.cx - H.x, dz = H.target.cz - H.z, d = len(dx, dz) || 1; H.vx = dx / d * vmax; H.vz = dz / d * vmax; } burst(H.x, ridgeH(H.x, H.z) + .6, H.z, 0x80e8ff, 24, 8, .4, 1); } else ctl.dash = false;
   // seek: pull towards the target, hard enough to flick round after a strike
-  let dx = 0, dz = 0; if (H.target) { dx = H.target.x - H.x; dz = H.target.z - H.z; } else { dx = -H.x; dz = -H.z; }
-  const fx_ = H.x + H.vx * .5, fz_ = H.z + H.vz * .5; if (Math.abs(fx_) > AX - 3 || Math.abs(fz_) > AZ - 3) { dx = -H.x; dz = -H.z; }
+  let dx = 0, dz = 0; if (H.carry > 0) { dx = H.vx; dz = H.vz; } else if (H.target) { dx = H.target.cx - H.x; dz = H.target.cz - H.z; } else { dx = -H.x; dz = -H.z; }
+  const fx_ = H.x + H.vx * .8, fz_ = H.z + H.vz * .8; if (Math.abs(fx_) > AX - 3 || Math.abs(fz_) > AZ - 3) { dx = -H.x; dz = -H.z; }
   let d = len(dx, dz) || 1; const vl = len(H.vx, H.vz) || 1, dot = (dx * H.vx + dz * H.vz) / (d * vl);
   if (dot < -.85 || (H.ut && dot < -.3)) { if (!H.ut) H.ut = (H.vx * dz - H.vz * dx) >= 0 ? 1 : -1; dx = H.vz * H.ut; dz = -H.vx * H.ut; d = vl; } else H.ut = 0;
   let sx = dx / d * vmax - H.vx, sz = dz / d * vmax - H.vz; const sl = len(sx, sz), fmax = force * (H.dashT > 0 ? 3 : 1);
