@@ -6,6 +6,9 @@ export const SPARK = {
   thrust: 278, drag: .25, minSpeed: 6,        // steady speed about 30 at effort 0.6, 37 at 1.0, 23 at 0.2
   turnRate: 2.6,                              // fastest turn, radians a second: loops grow with speed but a lap takes about the same time
   tightness: .9,                              // share of that the autopilot's loops use (tighter loops scrub more speed)
+  slowTurn: 1.2,                              // turning gets tighter as it slows (up to this many times the turn rate near minimum speed)
+  brake: 8,                                   // speed shed per second going into a big turn, at speed 30 (scales with speed); then whip out on power
+  slip: 9,                                    // how fast the direction of travel catches up with where the spark points (lower = more slide)
   turnCost: 1,                                // speed scrubbed while turning, per (turn rate x speed)
   hitCost: .6, eliteCost: 8,                  // speed lost per grunt / elite hit
   dmgPerSpeed: 1 / 12,                        // damage per hit = speed / 12 (a grunt has 2 life: one hit at speed 24+, two below)

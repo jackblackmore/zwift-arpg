@@ -68,6 +68,7 @@ export function particles(scene, max = 600) {
   let next = 0; const tmp = new T.Color();
   return {
     burst(x, z, c, n = 14, sp = 5, life = .6) { for (let i = 0; i < n; i++) { const p = P[next++ % max], a = Math.random() * 6.283, s = sp * (.3 + Math.random() * .7); Object.assign(p, { x, z, y: .2, vx: Math.sin(a) * s, vz: Math.cos(a) * s, l: life * (.6 + Math.random() * .4), ml: life }); p.c.setHex(c); } },
+    spray(x, z, vx, vz, c, life = .5) { const p = P[next++ % max]; Object.assign(p, { x, z, y: .15, vx, vz, l: life, ml: life }); p.c.setHex(c); },
     trail(x, z, c, life = .35) { const p = P[next++ % max]; Object.assign(p, { x, z, y: .1, vx: 0, vz: 0, l: life, ml: life }); p.c.setHex(c); },
     update(dt) {
       for (let i = 0; i < max; i++) {
