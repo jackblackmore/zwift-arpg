@@ -48,7 +48,7 @@ async function open(path) {
   page.on('console', m => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) errors.push(m.text()); });
   await page.setViewport({ width: 1100, height: 700 });
   await page.goto(`http://localhost:${PORT}${path}`, { waitUntil: 'load' });
-  await page.waitForFunction(() => window.__gal || window.__maps || window.__styleReady || window.__motionReady || window.__sparkReady || (window.__proto && window.__proto.ready()) || (window.__dbg && (!window.__dbg.ready || window.__dbg.ready())), { timeout: 20000 });
+  await page.waitForFunction(() => window.__gal || window.__maps || window.__styleReady || window.__motionReady || window.__sparkReady || window.__lookReady || (window.__proto && window.__proto.ready()) || (window.__dbg && (!window.__dbg.ready || window.__dbg.ready())), { timeout: 20000 });
   // Loading uses the random stream a varying number of times (models and the map arrive in whatever order the network gives), so
   // restart it once the page is ready: every check then sees the same maps, packs and rolls on every run. The idle page draws none.
   await page.evaluate(() => window.__reseed());
@@ -1866,6 +1866,16 @@ try {
     check(kpm(steady) > 40 && kpm(ints) > 40, `spark: steady riding and intervals both keep clearing packs`);
     check(steady.wall + ints.wall <= 2 && steady.stalls + ints.stalls <= 4, `spark: no wall-hugging or circling (wall ${steady.wall + ints.wall}, stalls ${steady.stalls + ints.stalls})`);
     check(easy.errors.length + steady.errors.length + ints.errors.length === 0, 'spark: no page errors');
+  }
+  // ---------- Look test (/look/): draws, and the hero keeps swooping through packs without sticking to the walls ----------
+  for (const qs of ['eff=0.45', 'eff=0.9&surge=1']) {
+    const { page, errors } = await open(`/look/?${qs}&pause=1`);
+    const r = await page.evaluate(() => { window.__look.sim(60); return window.__look.stats(); });
+    check(r.kills > 80 && r.stalls <= 6, `look ${qs}: the hero keeps clearing (${r.kills} kills, ${r.stalls} stalls in 60 s)`);
+    check(r.wall < 300, `look ${qs}: doesn't stick to the walls (${r.wall} frames at the edge)`);
+    check(errors.length === 0, `look ${qs}: no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
+    if (process.env.SCREENSHOT) await page.screenshot({ path: process.env.SCREENSHOT.replace(/\.png$/, `-look.png`) });
+    await page.close();
   }
   // ---------- Asset gallery ----------
   {
