@@ -21,7 +21,7 @@ import { mats, lmat as fxLmat, streaks, shards, lightning, ribbon, sprite, glowT
 import { LOOK as L, LOOK_RIDES } from '../data/look.js';
 
 const q = new URLSearchParams(location.search), $ = id => document.getElementById(id);
-const rand = rng(+(q.get('seed') || 777)); Math.random = () => rand();
+const rand = rng(+(q.get('seed') || 777)), vrand = rng(99991), gameRnd = () => rand(), visRnd = () => vrand(); Math.random = gameRnd; // visuals draw from their own stream, so the simulation doesn't depend on the frame rate
 const AX = 34, AZ = 22; // the arena's half-size
 
 // ---- renderer, camera, bloom
@@ -283,7 +283,8 @@ function step(dt) {
 // ---- drawing
 const camAt = new T.Vector3(H.x, 0, H.z); let shake = 0, lastKills = 0, camYaw = Math.PI;
 const rr = (a, b) => a + Math.random() * (b - a), tv = new T.Vector3();
-function draw(dt) {
+function draw(dt) { Math.random = visRnd; try { drawInner(dt); } finally { Math.random = gameRnd; } }
+function drawInner(dt) {
   const f = dt || 1 / 60, yaw = Math.atan2(H.vx, H.vz), hy = ridgeH(H.x, H.z) + .8, e_ = ctl.eff, gold = EV.sprint || EV.climb, t = stats.t, surge = ctl.surge;
   const col = surge ? 0x9a70ff : gold ? 0xffc040 : 0x30c8ff, lvl = ctl.pow < .8 ? 1 : ctl.pow < 1.4 ? 2 : 3, pul = 1 + Math.sin(t * 30) * .08;
   // the hero: a white-hot core, a corona of spikes, electric rings (more as hero power grows), a beam trail and swirling streaks
