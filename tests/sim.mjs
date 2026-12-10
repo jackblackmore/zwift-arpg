@@ -3,7 +3,7 @@
 //      Then balance guard rails: a few arena fights (src/game/arena.js) must land in sane ranges.
 //      Then the room-and-corridor layout: generated layouts are checked in Node, the live map in the browser, and the autopilot walks the route.
 //   2. Pedal demo (/pedal/): two 12-minute simulated rides, as before.
-//   Style tests (/style/): each art style draws without errors. Movement demos (/motion/): the autopilot's dives work.
+//   Style tests (/style/): each art style draws without errors. World tests (/worlds/): each world rides and draws. Movement demos (/motion/): the autopilot's dives work.
 //   3. Asset gallery (/gallery/): every character, animation set and model pack loads and shows.
 // Usage: npm test  (needs Chrome; set CHROME_PATH if not found; SEED=n changes the fixed random seed). SCREENSHOT=/tmp/shot.png saves an ARPG mid-fight shot
 // (and /tmp/shot-gallery-*.png, gallery views).
@@ -48,7 +48,7 @@ async function open(path) {
   page.on('console', m => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) errors.push(m.text()); });
   await page.setViewport({ width: 1100, height: 700 });
   await page.goto(`http://localhost:${PORT}${path}`, { waitUntil: 'load' });
-  await page.waitForFunction(() => window.__gal || window.__maps || window.__styleReady || window.__motionReady || window.__sparkReady || window.__lookReady || window.__terrainReady || window.__bossReady || (window.__proto && window.__proto.ready()) || (window.__dbg && (!window.__dbg.ready || window.__dbg.ready())), { timeout: 20000 });
+  await page.waitForFunction(() => window.__gal || window.__maps || window.__styleReady || window.__worldsReady || window.__motionReady || window.__sparkReady || window.__lookReady || window.__terrainReady || window.__bossReady || (window.__proto && window.__proto.ready()) || (window.__dbg && (!window.__dbg.ready || window.__dbg.ready())), { timeout: 20000 });
   // Loading uses the random stream a varying number of times (models and the map arrive in whatever order the network gives), so
   // restart it once the page is ready: every check then sees the same maps, packs and rolls on every run. The idle page draws none.
   await page.evaluate(() => window.__reseed());
@@ -1844,6 +1844,16 @@ try {
     const ok = await page.waitForFunction(() => window.__styleReady, { timeout: 30000 }).then(() => true, () => false);
     check(ok && errors.length === 0, `style ${sid}: draws with no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
     if (process.env.SCREENSHOT) await page.screenshot({ path: process.env.SCREENSHOT.replace(/\.png$/, `-style-${sid}.png`) });
+    await page.close();
+  }
+  // ---------- World tests (/worlds/): each world generates, rides on (never stalls, stays on its line) and draws without page errors ----------
+  for (const wid of ['lantern', 'seeds', 'flock', 'ship']) {
+    const { page, errors } = await open(`/worlds/?w=${wid}&t=40`);
+    const ok = await page.waitForFunction(() => window.__worldsReady, { timeout: 30000 }).then(() => true, () => false);
+    const r = ok ? await page.evaluate(() => ({ dist: window.__worlds.rider.dist, chunks: window.__worlds.chunks(), y: window.__worlds.rider.y })) : { dist: 0, chunks: 0, y: NaN };
+    check(ok && errors.length === 0, `worlds ${wid}: draws with no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
+    check(r.dist > 150 && r.chunks >= 10 && Number.isFinite(r.y), `worlds ${wid}: rides on through generated ground (${r.dist.toFixed(0)} m in 40 s, ${r.chunks} strips)`);
+    if (process.env.SCREENSHOT) await page.screenshot({ path: process.env.SCREENSHOT.replace(/\.png$/, `-worlds-${wid}.png`) });
     await page.close();
   }
   // ---------- Movement demos (/motion/): the autopilot keeps diving through the pack without hugging walls or circling ----------
