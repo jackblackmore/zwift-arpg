@@ -1856,6 +1856,14 @@ try {
     if (process.env.SCREENSHOT) await page.screenshot({ path: process.env.SCREENSHOT.replace(/\.png$/, `-worlds-${wid}.png`) });
     await page.close();
   }
+  { // the nature kit and the kit wolf load from public/models/ and replace the shapes made in code
+    const { page, errors } = await open('/worlds/?w=wolf&kit=kit&wolf=kit&t=20');
+    const ok = await page.waitForFunction(() => window.__worldsReady, { timeout: 30000 }).then(() => true, () => false);
+    const r = ok ? await page.evaluate(() => ({ kit: Object.keys(window.__worlds.world.kinds).filter(k => k.includes('#')).length, wolf: !!window.__worlds.world.lamp.obj && window.__worlds.chunkList().length })) : {};
+    check(ok && errors.length === 0 && r.kit > 20, `worlds kit: the nature kit loads and scatters (${r.kit} model parts)${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
+    if (process.env.SCREENSHOT) await page.screenshot({ path: process.env.SCREENSHOT.replace(/\.png$/, '-worlds-kit.png') });
+    await page.close();
+  }
   // ---------- Movement demos (/motion/): the autopilot keeps diving through the pack without hugging walls or circling ----------
   for (const did of ['cell', 'ship']) {
     const { page, errors } = await open(`/motion/?d=${did}&pause=1`);
