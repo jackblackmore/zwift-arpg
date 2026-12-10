@@ -10,8 +10,9 @@ import lantern from './lantern.js';
 import seeds from './seeds.js';
 import flock from './flock.js';
 import ship from './ship.js';
+import { stag, wolf } from './spirit.js';
 
-const WORLDS = [lantern, seeds, flock, ship];
+const WORLDS = [stag, wolf, seeds, lantern, flock, ship];
 const q = new URLSearchParams(location.search);
 const W = WORLDS.find(w => w.id === q.get('w')) || WORLDS[0];
 const seed = +q.get('seed') || 7;
@@ -201,7 +202,8 @@ scene.add(shaft);
 const camPos = new T.Vector3(), camLook = new T.Vector3(); let camInit = false;
 function placeCamera(dt) {
   const portrait = innerWidth < innerHeight, C = W.cam || {};
-  const back = (C.back || 7.5) * (portrait ? 1.35 : 1), up = (C.up || 2.8) * (portrait ? 1.2 : 1), side = C.side != null ? C.side : 1.1;
+  const ks = world.camScale || 1; // worlds where the rider grows pull the camera back with it
+  const back = (C.back || 7.5) * (portrait ? 1.35 : 1) * ks, up = (C.up || 2.8) * (portrait ? 1.2 : 1) * ks, side = (C.side != null ? C.side : 1.1) * ks;
   const fx = Math.sin(rider.yaw), fz = -Math.cos(rider.yaw);
   const groundBehind = W.fly ? -1e9 : H(rider.x - fx * back, rider.s - back) + 1.2;
   const tp = V.set(rider.x - fx * back + fz * -side, Math.max(rider.y + up, groundBehind), -rider.s - fz * back + fx * side);
@@ -233,6 +235,7 @@ function light(dt) {
   scene.fog.color.copy(hor); scene.fog.near = fogNear; scene.fog.far = fogFar;
   sunL.color.copy(p.sun); sunL.intensity = sunI * .9; sunL.position.set(rider.x, rider.y, -rider.s).addScaledVector(p.dir, 50); sunL.target.position.set(rider.x, rider.y, -rider.s);
   ambL.color.copy(p.amb); ambL.intensity = .8 + g * .2;
+  if (W.bloom) { ground.u.uWidth.value = W.bloom.width; ground.u.uGlow.value = W.bloom.glow; } // a growing rider widens its trail
   ground.u.uRider.value.set(rider.x, rider.y, -rider.s); ground.u.uRiderS.value = rider.s;
   // the rider's own light (the lantern) matters most at dusk, at night and in the rain
   const lampK = world.lamp ? world.lamp.k * (.35 + .65 * Math.max(p.night, smooth(.55, .7, tod) * .7, g)) : 0;
@@ -285,7 +288,7 @@ function hud() {
   const e = rider.eff; $('zone').textContent = ZONES.find(z => e < z[0])[1];
   $('watts').textContent = Math.round(e * RIDE.ftp) + ' W';
   $('stat').textContent = `${(rider.v * 3.6).toFixed(0)} km/h · ${(rider.dist / 1000).toFixed(2)} km${rider.air ? ' · gliding' : ''}`;
-  $('weather').textContent = wx.rain ? (wx.clear < .3 ? 'Rain. Keep a steady rhythm.' : wx.clear < .75 ? 'The cloud is thinning.' : 'Light breaking through.') : '';
+  $('weather').textContent = wx.rain ? (wx.clear < .3 ? 'Rain. Keep a steady rhythm.' : wx.clear < .75 ? 'The cloud is thinning.' : 'Light breaking through.') : (world.note ? world.note() : '');
 }
 
 // ---------- loop ----------
@@ -318,5 +321,5 @@ function frame() {
   window.__worldsReady = true;
   if (freeze == null) requestAnimationFrame(frame); else setTimeout(() => requestAnimationFrame(frame), 250);
 }
-window.__worlds = { rider, wx, sim, chunks: () => chunks.size };
+window.__worlds = { rider, wx, sim, world, cam, chunks: () => chunks.size };
 frame();
