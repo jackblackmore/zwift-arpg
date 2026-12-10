@@ -6,7 +6,36 @@ import * as T from 'three';
 import seeds from './seeds.js';
 import { smooth, propMat, merge, glowSprite, clamp, lerp } from './common.js';
 import { makeWolf } from './wolfmodel.js';
+import { loadNature, kitKinds, addModel, loadKitWolf, makeKitWolf } from './kit.js';
 let LIGHT = null; // the engine's light and fog uniforms, for the wolf's fur
+let KIT_WOLF = false; // ?wolf=kit: the Quaternius low-poly wolf instead of the furred one
+
+// ?kit=kit: the Quaternius nature kit instead of the shapes made in code. Some trees stand dead in the dry land ahead and are
+// reborn as you pass: the dead one sinks away and a living one grows in its place.
+const KIT = {
+  trees: ['CommonTree_1', 'CommonTree_2', 'CommonTree_3', 'CommonTree_4', 'CommonTree_5', 'Pine_1', 'Pine_2', 'Pine_3', 'Pine_4', 'Pine_5', 'TwistedTree_1'],
+  dead: ['DeadTree_1', 'DeadTree_2'],
+  under: [['Bush_Common', .55], ['Bush_Common_Flowers', .55], ['Fern_1', .45], ['Plant_1_Big', .35], ['Plant_7_Big', .6], ['Clover_1', .45], ['Flower_3_Group', .3], ['Flower_4_Group', .28], ['Flower_3_Single', .3], ['Flower_4_Single', .28], ['Grass_Common_Tall', .4], ['Grass_Wispy_Tall', .4], ['Grass_Common_Short', .45], ['Mushroom_Common', .9]],
+  rocks: [['Rock_Medium_1', .5], ['Rock_Medium_2', .6], ['Rock_Medium_3', .45], ['Pebble_Round_1', 1.4], ['Pebble_Round_3', 1.4]],
+  grow: name => /Dead/.test(name) ? (b, it) => (it.dx < 42 ? 1 - smooth(0, 5, b - it.d) : 1)
+    : /Tree|Pine/.test(name) ? (b, it) => smooth(0, 9, b - it.d)
+      : /Rock|Pebble/.test(name) ? null : (b, it) => smooth(0, 4, b - it.d),
+};
+function kitScatter(N, px, s0, s1, r, add) {
+  const pick = a => a[Math.floor(r() * a.length)];
+  for (let i = 0; i < 14; i++) {
+    const s = s0 + r() * (s1 - s0), dx = (r() < .5 ? -1 : 1) * (5 + r() * 32), x = px(s) + dx, rot = r() * 6.3, sc = .8 + r() * .35;
+    const d = -14 + Math.abs(dx) * .25 + r() * 8, live = pick(KIT.trees);
+    addModel(N, add, live, x, s, { rot, sc: sc * (live === 'TwistedTree_1' ? .5 : 1), d });
+    if (r() < .5) addModel(N, add, pick(KIT.dead), x + .3, s, { rot: rot + 1, sc: sc * .75, d: d - 6 });
+  }
+  for (let i = 0; i < 4; i++) { const s = s0 + r() * (s1 - s0), dx = (r() < .5 ? -1 : 1) * (46 + r() * 110); addModel(N, add, pick(KIT.dead), px(s) + dx, s, { rot: r() * 6.3, sc: .7 + r() * .4 }); }
+  for (let i = 0; i < 34; i++) {
+    const s = s0 + r() * (s1 - s0), dx = (r() - .5) * 2 * (3 + r() * 28), [name, k] = pick(KIT.under);
+    addModel(N, add, name, px(s) + dx, s, { rot: r() * 6.3, sc: k * (.8 + r() * .5), d: -12 + Math.abs(dx) * .3 + r() * 6 });
+  }
+  for (let i = 0; i < 6; i++) { const s = s0 + r() * (s1 - s0), dx = (r() < .5 ? -1 : 1) * (4 + r() * 120), [name, k] = pick(KIT.rocks); addModel(N, add, name, px(s) + dx, s, { rot: r() * 6.3, sc: k * (.6 + r() * .9), tilt: r() * .2 }); }
+}
 
 const q = new URLSearchParams(location.search);
 const GROW = { full: 4000, size: [1, 1.9], width: [26, 46], join: [250, 650, 1150, 1700, 2300, 3000, 3800] };
@@ -32,6 +61,7 @@ function antlers(mat, tipMat) {
 
 function beast(kind, scale = 1) {
   const wolfy = kind === 'wolf' || kind === 'pup';
+  if (wolfy && KIT_WOLF) return makeKitWolf(scale * (kind === 'pup' ? .65 : 1));
   if (wolfy && LIGHT) { const w = makeWolf({ kind, lightU: LIGHT, layers: kind === 'pup' ? 6 : 10 }); w.scale.setScalar(scale); return w; } // the detailed wolf
   const P = {
     stag: { body: 0xefe6d6, leg: 0x6e5a4a, accent: 0xa8d890, len: 1.5, up: .5, low: .6, hipY: 1.05, w: .5, h: .62 },
@@ -116,13 +146,16 @@ function spiritWorld(kind) {
       + 'Over the journey it grows, its trail widens and others join it' + (isStag ? ': fawns and drifting wisps.' : ': its pack.') + ' (?grow=3000 skips ahead.)',
     tod: isStag ? .2 : .5, bloom: { width: GROW.width[0], ramp: 10, glow: 8, lead: 12 },
     cam: { back: 5.5, up: 2.6, side: 4.6, look: 14, lookUp: .4 }, // a three-quarter chase view, so the animal reads as an animal
+    options: [{ key: 'kit', label: 'WORLD', values: [['code', 'MADE IN CODE'], ['kit', 'NATURE KIT']] }, ...(isStag ? [] : [{ key: 'wolf', label: 'WOLF', values: [['code', 'FURRED'], ['kit', 'LOW-POLY KIT']] }])],
+    smooth: q.get('kit') === 'kit', // the kit's models are smooth-shaded, so the ground is too
+    scatter(s0, s1, r, add, ctx) { return this._nature ? kitScatter(this._nature, this._px, s0, s1, r, add) : seeds.scatter.call(this, s0, s1, r, add, ctx); },
 
     build(ctx) {
       LIGHT = ctx.lightU;
       const base = seeds.build.call(this, ctx); // the land, the growing trees and flowers (its spirit rider is hidden)
       for (const o of ctx.scene.children.slice()) if (o.isGroup || o.isPoints) o.visible = false;
       const W = this;
-      const lead = beast(kind); ctx.scene.add(lead);
+      let lead = null, glow = null;
       // flowers that open in the footprints (a ring buffer of instances)
       const FN = 500, fGeo = merge([0, 1, 2, 3, 4].map(i => new T.IcosahedronGeometry(.08, 0).translate(Math.cos(i * 1.26) * .12, .05, Math.sin(i * 1.26) * .12)));
       const fl = new T.InstancedMesh(fGeo, propMat(), FN); fl.frustumCulled = false; ctx.scene.add(fl);
@@ -138,14 +171,15 @@ function spiritWorld(kind) {
       const joined = [];
       const slots = [[-3, -.6], [3.4, .2], [-5.6, 1], [6, .8], [-2.4, 2.6], [-8, 2.2], [3, 2.8]]; // alongside, not trailing behind the camera
       let note = '', noteT = 0;
-      const glow = isStag ? glowSprite(0xe8ffd0, 3, .45) : glowSprite(0xc8ffd8, 1.6, .22); lead.userData.body.add(glow); if (!isStag) glow.position.set(0, .5, .1); // the wolf's aura sits above its back, not inside it
+      const start = () => { lead = beast(kind); ctx.scene.add(lead); glow = isStag ? glowSprite(0xe8ffd0, 3, .45) : glowSprite(0xc8ffd8, 1.6, .22); lead.userData.body.add(glow); if (!isStag) glow.position.set(0, .5, .1); ret.lamp.obj = glow; }; // the wolf's aura sits above its back, not inside it
       let size = 1;
-      return {
+      const ret = {
         kinds: base.kinds,
-        lamp: { obj: glow, col: 0xd8ffc0, r: 8, k: .6 },
+        lamp: { obj: null, col: 0xd8ffc0, r: 8, k: .6 },
         camScale: 1,
         note: () => (noteT > 0 ? note : ''), joined,
         update(rd, dt, wx, t) {
+          if (!lead) return;
           const dist = rd.dist + (+q.get('grow') || 0);
           const g = smooth(0, GROW.full, dist); size = lerp(GROW.size[0], GROW.size[1], g);
           W.bloom.width = lerp(GROW.width[0], GROW.width[1], g); W.bloom.glow = 8 * size;
@@ -188,6 +222,15 @@ function spiritWorld(kind) {
           }
         },
       };
+      // load the model files this page asked for, then make the animal (a failed load falls back to the shapes made in code)
+      ret.ready = (async () => {
+        try {
+          if (q.get('kit') === 'kit') { const N = await loadNature(); Object.assign(ret.kinds, kitKinds(N, KIT.grow)); W._nature = N; }
+          if (!isStag && q.get('wolf') === 'kit') { await loadKitWolf(); KIT_WOLF = true; }
+        } catch (e) { console.warn('kit failed to load; using the shapes made in code', e); }
+        start();
+      })();
+      return ret;
     },
   };
 }

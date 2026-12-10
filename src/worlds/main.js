@@ -58,6 +58,16 @@ function buildChunk(k) {
     const x = ci * CH.cell + (hash(ci, ri, seed) - .5) * CH.cell * .55, s = ri * CH.cell + (hash(ri, ci, seed + 9) - .5) * CH.cell * .55 * (r > 0 && r < rows ? 1 : 0);
     gx.push(x); gs.push(s); gh.push(H(x, s));
   }
+  // smooth worlds: a normal and colour per grid vertex (from the slope of the height field) rather than per face
+  let gN = null, gC = null;
+  if (W.smooth) {
+    gN = new Float32Array(gx.length * 3); gC = new Float32Array(gx.length * 6); const e = 1.5;
+    for (let i = 0; i < gx.length; i++) {
+      const x = gx[i], s = gs[i], hx = (H(x + e, s) - H(x - e, s)) / (2 * e), hs = (H(x, s + e) - H(x, s - e)) / (2 * e);
+      const nx = -hx, ny = 1, nz = hs, l = Math.hypot(nx, ny, nz); gN[i * 3] = nx / l; gN[i * 3 + 1] = ny / l; gN[i * 3 + 2] = nz / l; // z = -s
+      W.colour(vcol, x, s, gh[i], ny / l, x - pathX(s), R(s), seed); gC.set(vcol, i * 6);
+    }
+  }
   const nT = cols * rows * 2, pos = new Float32Array(nT * 9), nor = new Float32Array(nT * 9), viv = new Float32Array(nT * 9), fad = new Float32Array(nT * 9), pd = new Float32Array(nT * 3);
   let t = 0; const A = new T.Vector3(), B = new T.Vector3(), Cc = new T.Vector3(), N = new T.Vector3(), e1 = new T.Vector3(), e2 = new T.Vector3();
   const tri = (i, j, l) => {
@@ -66,8 +76,10 @@ function buildChunk(k) {
     const cx = (A.x + B.x + Cc.x) / 3, cy = (A.y + B.y + Cc.y) / 3, cs = -(A.z + B.z + Cc.z) / 3, dx = cx - pathX(cs);
     W.colour(vcol, cx, cs, cy, N.y, dx, R(cs), seed);
     const shade = .93 + hash(i, l, seed + 5) * .14; // a little per-face variation for the low-poly look
+    const id = [i, j, l];
     for (let v = 0; v < 3; v++) {
       const P = v === 0 ? A : v === 1 ? B : Cc, o = t * 9 + v * 3;
+      if (gN) { const k = id[v]; pos[o] = P.x; pos[o + 1] = P.y; pos[o + 2] = P.z; nor[o] = gN[k * 3]; nor[o + 1] = gN[k * 3 + 1]; nor[o + 2] = gN[k * 3 + 2]; for (let c = 0; c < 3; c++) { viv[o + c] = gC[k * 6 + c]; fad[o + c] = gC[k * 6 + 3 + c]; } pd[t * 3 + v] = Math.abs(gx[k] - pathX(gs[k])); continue; }
       pos[o] = P.x; pos[o + 1] = P.y; pos[o + 2] = P.z; nor[o] = N.x; nor[o + 1] = N.y; nor[o + 2] = N.z;
       viv[o] = vcol[0] * shade; viv[o + 1] = vcol[1] * shade; viv[o + 2] = vcol[2] * shade;
       fad[o] = vcol[3] * shade; fad[o + 1] = vcol[4] * shade; fad[o + 2] = vcol[5] * shade; pd[t * 3 + v] = Math.abs(dx);
@@ -278,6 +290,13 @@ addEventListener('keydown', e => {
   if (e.key === 't') $('tod').onclick();
   if (e.key >= '1' && e.key <= String(WORLDS.length)) { q.set('w', WORLDS[+e.key - 1].id); location.search = q; }
 });
+// world options (art kit, model, ...): each a button that cycles its values and reloads with them in the URL
+for (const o of W.options || []) {
+  const b = document.createElement('button'), cur = q.get(o.key) || o.values[0][0];
+  b.textContent = o.label + ': ' + (o.values.find(v => v[0] === cur) || o.values[0])[1];
+  b.onclick = () => { const i = o.values.findIndex(v => v[0] === cur); q.set(o.key, o.values[(i + 1) % o.values.length][0]); q.delete('t'); location.search = q; };
+  $('opts').appendChild(b);
+}
 function syncBtns() {
   $('auto').classList.toggle('on', auto.on); $('auto').textContent = auto.on ? 'AUTO RIDE' : 'MANUAL';
   $('rain').classList.toggle('on', !!wx.rain);
@@ -306,9 +325,7 @@ function sim(sec) {
   }
   for (const ch of chunks.values()) updateProps(ch, rider.s);
 }
-rider.y = rideY(rider.s); fillChunks();
 const freeze = q.has('t') ? +q.get('t') : null;
-if (freeze) sim(freeze);
 let last = performance.now(), clock = 0;
 function frame() {
   const now = performance.now(), dt = Math.min(.05, (now - last) / 1000); last = now;
@@ -322,5 +339,10 @@ function frame() {
   window.__worldsReady = true;
   if (freeze == null) requestAnimationFrame(frame); else setTimeout(() => requestAnimationFrame(frame), 250);
 }
-window.__worlds = { rider, wx, sim, world, cam, chunks: () => chunks.size };
-frame();
+window.__worlds = { rider, wx, sim, world, cam, chunks: () => chunks.size, chunkList: () => [...chunks.values()] };
+// worlds that load model files start once they're in (or failed: they fall back to their shapes made in code)
+Promise.resolve(world.ready).catch(e => console.warn('world assets', e)).then(() => {
+  rider.y = rideY(rider.s); fillChunks();
+  if (freeze) sim(freeze);
+  last = performance.now(); frame();
+});

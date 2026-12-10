@@ -1,0 +1,4 @@
+nature.glb and wolf_quaternius.glb are built from models by Quaternius (quaternius.com), released under CC0 1.0 (public domain):
+- Stylized Nature MegaKit: https://opengameart.org/content/stylized-nature-megakit
+- Animal Pack Vol.2 (the wolf): https://opengameart.org/content/animated-animales-low-poly
+Trimmed, simplified and re-packed by scripts/prep-nature.mjs. Credit is not required, but thank you, Quaternius.
