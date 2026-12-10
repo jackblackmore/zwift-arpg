@@ -217,8 +217,8 @@ const camPos = new T.Vector3(), camLook = new T.Vector3(); let camInit = false;
 const VIEWS = [['BEHIND', null], ['SIDE', { yaw: Math.PI / 2, pitch: .12, dist: 6.5 }], ['FRONT', { yaw: Math.PI * .88, pitch: .1, dist: 7 }], ['LOW', { yaw: .35, pitch: .02, dist: 4.5 }], ['HIGH', { yaw: .25, pitch: .75, dist: 16 }], ['FAR', { yaw: -.9, pitch: .3, dist: 22 }]];
 let viewI = Math.max(0, VIEWS.findIndex(v => v[0].toLowerCase() === q.get('cam'))); const orbit = { yaw: 0, pitch: .3, dist: 8 }, orbitGoal = { ...orbit }; let free = false;
 function setView(i) { viewI = i; free = false; const v = VIEWS[i][1]; if (v) Object.assign(orbitGoal, v); }
+setView(viewI); Object.assign(orbit, orbitGoal); // a view from the URL starts there
 function placeCamera(dt) {
-  if (q.get('cam') === 'side' && !VIEWS[viewI][1]) setView(1);
   if (free || VIEWS[viewI][1]) {
     const ks = world.camScale || 1, k = Math.min(1, dt * 3);
     if (!free) for (const n of ['yaw', 'pitch', 'dist']) orbit[n] += (orbitGoal[n] - orbit[n]) * k;

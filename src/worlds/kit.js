@@ -57,7 +57,7 @@ export function kitKinds(nature, grow) {
 // place a whole model (all its parts share the placement)
 export function addModel(nature, add, name, x, s, o) { const parts = nature[name] || []; for (let i = 0; i < parts.length; i++) add(name + '#' + i, x, s, o); }
 
-// ---------- the Quaternius wolf (Animal Pack Vol.2, CC0): its own clips only walk, so it runs on a gallop driven in code ----------
+// ---------- the Quaternius wolf (Animal Pack Vol.2, CC0): its own clips only walk, so it gallops on key poses and IK written in code ----------
 // The bones have generic names (three.js drops the dots: Bone.001 loads as Bone001); the layout is: Bone (hips) > Bone.001 (spine) > Bone.002 (neck) > Bone.003 (head);
 // front legs Bone.014-016 and Bone.017-019 off the spine; hind legs Bone.008-010 and Bone.011-013 and the tail Bone.004-007 off the hips.
 // Each bone turns about the wolf's own side-to-side axis (worked out from the rest pose), so the gait reads the same as the furred wolf's.
@@ -117,28 +117,69 @@ export function makeKitWolf(scale = 1) {
     const i = +top.slice(4), names = [top, 'Bone' + String(i + 1).padStart(3, '0'), 'Bone' + String(i + 2).padStart(3, '0')];
     return { names, front, off, side: Math.sign(xOf(top)), foot: B(names[2] + '_end') || B(names[2]), last: 0 };
   });
-  let ph = Math.random(), tailA = 0;
+  // ---- the gallop: a dog's rotary gallop (after Muybridge), with the feet planned and the legs solved by IK ----
+  // Work in the wolf's side plane, in model units: f forward, y up. Each foot follows a path: planted and sliding back under the
+  // body while it bears weight (stance), then lifted, tucked and swung forward to land (swing). Two-bone IK turns the foot's
+  // place into the two leg angles; angles are measured from straight down, forward positive. The spine gathers and stretches
+  // between the two flights (gathered: legs under the body; extended: fore legs reaching, hind legs trailing).
+  const fy = n => { const p = B(n).getWorldPosition(new T.Vector3()); body.worldToLocal(p); return p.divideScalar(k); }; // model units, facing -z, from the body
+  const pl = n => { const p = fy(n); return { f: -p.z, y: p.y }; };
+  const angOf = (a, b) => Math.atan2(b.f - a.f, -(b.y - a.y));
+  const hip = pl('Bone'), chest = pl('Bone001'), ground = Math.min(pl('Bone016').y, pl('Bone010').y);
+  const GAIT = { hind: [['Bone011', 0], ['Bone008', .07]], fore: [['Bone017', .5], ['Bone014', .57]] }; // trailing then leading foot of each pair
+  for (const L of legs) {
+    const [a, b, c] = L.names.map(pl);
+    Object.assign(L, { j0: a, L1: Math.hypot(b.f - a.f, b.y - a.y), L2: Math.hypot(c.f - b.f, c.y - b.y), A10: angOf(a, b), A20: angOf(b, c), home: c.f });
+    L.off = (L.front ? GAIT.fore : GAIT.hind).find(x => x[0] === L.names[0])[1];
+  }
+  const STRIDE = 2.4, DUTY = { fore: .3, hind: .32 }; // metres per stride at scale 1; share of the stride each foot is down
+  const rot = (P, C, a) => { const c = Math.cos(a), s = Math.sin(a), df = P.f - C.f, dy = P.y - C.y; return { f: C.f + c * df - s * dy, y: C.y + s * df + c * dy }; };
+  const ss = x => x * x * (3 - 2 * x);
+  let ph = Math.random(), tailA = 0, ampS = 0;
   const TAU = Math.PI * 2;
   g.userData = {
     body, legs, kitWolf: true,
     anim(dt, v, amp, t, onStep) {
-      ph += dt * Math.max(.35, v) / (1.9 * g.scale.x);
-      const s = Math.sin(ph * TAU);
-      // the spine gathers and stretches; the head stays steady; the tail streams out at speed
-      turn('Bone', Math.sin(ph * TAU + .9) * .07 * amp);
-      turn('Bone001', -s * .12 * amp);
-      turn('Bone002', -.15 * amp + s * .05 * amp);
-      turn('Bone003', .1 * amp - Math.sin(ph * TAU + .9) * .05 * amp);
-      tailA += (-.5 * Math.min(1, amp) - tailA) * Math.min(1, dt * 3);
-      ['Bone004', 'Bone005', 'Bone006', 'Bone007'].forEach((n, i) => turn(n, tailA * (i ? .35 : 1) + .08 * Math.sin(t * 2.4 - i * .7), .15 * Math.sin(t * 3 - i * .6) * (1 - amp * .5)));
+      if (!g.userData.k) { g.userData.k = k; if (typeof window !== 'undefined') window.__wolfK = k; }
+      ph = (ph + dt * Math.max(.6, v) / (STRIDE * g.scale.x)) % 1;
+      if (typeof window !== 'undefined' && window.__wolfPose != null) { ph = window.__wolfPose; amp = 1; }
+      ampS += (Math.min(1, amp) - ampS) * Math.min(1, dt * 2 + (window.__wolfPose != null ? 1 : 0)); const A = ampS;
+      const unit = k; // one model unit, in the group's own (scaled) frame
+      // the body: two flights a stride, so it rises twice; the spine gathers (arches) before the hind feet land, stretches after they push off
+      const c = Math.cos(TAU * (ph - .93));
+      const pitch = .06 * A * Math.sin(TAU * ph), theta = pitch + .1 * A * c, phi = -.27 * A * c;
+      const bob = (.07 * Math.cos(2 * TAU * (ph - .43)) - .05) * A;
+      turn('Bone', theta); turn('Bone001', phi);
+      turn('Bone002', -(theta + phi) * .9 - .12 * A); turn('Bone003', .06 * A * Math.sin(TAU * ph + 1));
+      tailA += (-.45 * A - tailA) * Math.min(1, dt * 3);
+      ['Bone004', 'Bone005', 'Bone006', 'Bone007'].forEach((n, i) => turn(n, (i ? .25 : 1) * tailA - theta * (i ? 0 : 1) + .12 * A * Math.sin(TAU * ph - 1.2 - i * .8) + .05 * Math.sin(t * 2.4 - i * .7), .12 * Math.sin(t * 3 - i * .6) * (1 - A * .6)));
+      body.position.y = bob * unit;
       for (const L of legs) {
-        const p = (ph + L.off) % 1, a = Math.sin(p * TAU), lift = Math.max(0, Math.sin(p * TAU + 1.6));
-        if (L.front) { turn(L.names[0], a * .75 * amp); turn(L.names[1], -lift * .35 * amp + Math.max(0, -a) * .3 * amp); turn(L.names[2], -lift * 1.1 * amp); }
-        else { turn(L.names[0], a * .65 * amp); turn(L.names[1], -lift * .5 * amp); turn(L.names[2], lift * .6 * amp); }
-        if (L.last < .75 && p >= .75 && onStep) onStep(L);
-        L.last = p;
+        const D = L.front ? DUTY.fore : DUTY.hind, p = (ph - L.off + 1) % 1;
+        const S = STRIDE * D / (2 * unit) * .8 * (.4 + .6 * A); // half the distance the planted foot slides under the body
+        // where the shoulder or hip is now
+        let J = rot(L.j0, hip, theta); if (L.front) J = rot(J, rot(chest, hip, theta), phi); J.y += bob;
+        let F, u = 0, down = p < D;
+        if (down) { u = p / D; F = { f: L.home + S * (1 - 2 * u), y: ground }; }
+        else {
+          u = (p - D) / (1 - D);
+          const e = ss(Math.min(1, u * 1.1)); // forward progress, finishing a little early so the foot settles before it lands
+          const H = (L.front ? 1.15 : .95) * (.35 + .65 * A), back = (L.front ? .25 : .55) * Math.sin(Math.PI * Math.min(1, u * 1.6)) * A, reach = (L.front ? .5 : .25) * A * Math.sin(Math.PI * ss(u)) * ss(u);
+          F = { f: L.home - S + 2 * S * e - back + reach, y: ground + H * Math.pow(Math.sin(Math.PI * u), L.front ? 1.4 : 1) * (L.front ? 1 : 1 - .3 * u) };
+        }
+        // two-bone IK, the middle joint bending forward (it does on both legs of this rig)
+        const df = F.f - J.f, dy = F.y - J.y, d = Math.min(L.L1 + L.L2 - 1e-3, Math.max(Math.abs(L.L1 - L.L2) + 1e-3, Math.hypot(df, dy)));
+        const base = Math.atan2(df, -dy);
+        const a1 = Math.acos((L.L1 * L.L1 + d * d - L.L2 * L.L2) / (2 * L.L1 * d)), a2 = Math.acos((L.L2 * L.L2 + d * d - L.L1 * L.L1) / (2 * L.L2 * d));
+        const A1 = base + a1, A2 = base - a2;
+        const anc = L.front ? theta + phi : theta;
+        turn(L.names[0], A1 - L.A10 - anc);
+        turn(L.names[1], (A2 - L.A20) - (A1 - L.A10));
+        const curl = down ? 0 : (L.front ? -1.3 : -.7) * A * Math.sin(Math.PI * Math.min(1, u * 1.2));
+        turn(L.names[2], -(A2 - L.A20) + curl); // keep the paw flat on the ground; curl it while the leg swings
+        if (!L.down && down && onStep) onStep(L);
+        L.down = down;
       }
-      body.position.y = Math.abs(Math.sin(ph * TAU + .6)) * .08 * amp;
     },
   };
   g.scale.setScalar(scale);
