@@ -8,7 +8,7 @@ import { smooth, propMat, merge, glowSprite, clamp, lerp } from './common.js';
 import { makeWolf } from './wolfmodel.js';
 import { loadNature, kitKinds, addModel, loadKitWolf, makeKitWolf } from './kit.js';
 let LIGHT = null; // the engine's light and fog uniforms, for the wolf's fur
-let KIT_WOLF = false; // ?wolf=kit: the Quaternius low-poly wolf instead of the furred one
+let KIT_WOLF = false; // the Quaternius low-poly wolf (the owner's favourite; the default), or ?wolf=code for the furred one
 
 // ?kit=kit: the Quaternius nature kit instead of the shapes made in code. Some trees stand dead in the dry land ahead and are
 // reborn as you pass: the dead one sinks away and a living one grows in its place.
@@ -146,7 +146,7 @@ function spiritWorld(kind) {
       + 'Over the journey it grows, its trail widens and others join it' + (isStag ? ': fawns and drifting wisps.' : ': its pack.') + ' (?grow=3000 skips ahead.)',
     tod: isStag ? .2 : .5, bloom: { width: GROW.width[0], ramp: 10, glow: 8, lead: 12 },
     cam: { back: 5.5, up: 2.6, side: 4.6, look: 14, lookUp: .4 }, // a three-quarter chase view, so the animal reads as an animal
-    options: [{ key: 'kit', label: 'WORLD', values: [['code', 'MADE IN CODE'], ['kit', 'NATURE KIT']] }, ...(isStag ? [] : [{ key: 'wolf', label: 'WOLF', values: [['code', 'FURRED'], ['kit', 'LOW-POLY KIT']] }])],
+    options: [{ key: 'kit', label: 'WORLD', values: [['code', 'MADE IN CODE'], ['kit', 'NATURE KIT']] }, ...(isStag ? [] : [{ key: 'wolf', label: 'WOLF', values: [['kit', 'LOW-POLY'], ['code', 'FURRED']] }])],
     smooth: q.get('kit') === 'kit', // the kit's models are smooth-shaded, so the ground is too
     scatter(s0, s1, r, add, ctx) { return this._nature ? kitScatter(this._nature, this._px, s0, s1, r, add) : seeds.scatter.call(this, s0, s1, r, add, ctx); },
 
@@ -226,7 +226,7 @@ function spiritWorld(kind) {
       ret.ready = (async () => {
         try {
           if (q.get('kit') === 'kit') { const N = await loadNature(); Object.assign(ret.kinds, kitKinds(N, KIT.grow)); W._nature = N; }
-          if (!isStag && q.get('wolf') === 'kit') { await loadKitWolf(); KIT_WOLF = true; }
+          if (!isStag && (q.get('wolf') || 'kit') === 'kit') { await loadKitWolf(); KIT_WOLF = true; }
         } catch (e) { console.warn('kit failed to load; using the shapes made in code', e); }
         start();
       })();

@@ -57,36 +57,88 @@ export function kitKinds(nature, grow) {
 // place a whole model (all its parts share the placement)
 export function addModel(nature, add, name, x, s, o) { const parts = nature[name] || []; for (let i = 0; i < parts.length; i++) add(name + '#' + i, x, s, o); }
 
-// ---------- the Quaternius wolf: a skinned, animated low-poly wolf (Idle and Walking; the walk is sped up to run) ----------
+// ---------- the Quaternius wolf (Animal Pack Vol.2, CC0): its own clips only walk, so it runs on a gallop driven in code ----------
+// The bones have generic names (three.js drops the dots: Bone.001 loads as Bone001); the layout is: Bone (hips) > Bone.001 (spine) > Bone.002 (neck) > Bone.003 (head);
+// front legs Bone.014-016 and Bone.017-019 off the spine; hind legs Bone.008-010 and Bone.011-013 and the tail Bone.004-007 off the hips.
+// Each bone turns about the wolf's own side-to-side axis (worked out from the rest pose), so the gait reads the same as the furred wolf's.
 let wolfSrc = null;
+const COAT = { back: new T.Color('#4c5260'), side: new T.Color('#8a909c'), belly: new T.Color('#e2dccd'), paw: new T.Color('#3a3d45'), moss: new T.Color('#6f9e5c'), nose: new T.Color('#24262c') };
 export async function loadKitWolf() {
   const gltf = await load(BASE + 'wolf_quaternius.glb');
-  gltf.scene.traverse(o => { if (o.isMesh) { o.material = kitMaterial(o.material); o.frustumCulled = false; } });
-  const box = new T.Box3().setFromObject(gltf.scene), size = box.getSize(new T.Vector3());
-  wolfSrc = { scene: gltf.scene, clips: gltf.animations, h: size.y, len: Math.max(size.x, size.z), lenAxis: size.x > size.z ? 'x' : 'z', minY: box.min.y };
+  const wrap = new T.Group(); wrap.add(gltf.scene); wrap.updateMatrixWorld(true);
+  const bone = n => gltf.scene.getObjectByName(n), P = n => bone(n).getWorldPosition(new T.Vector3());
+  // turn it to face -z (head ahead of the hips), like everything else
+  const d = P('Bone003').sub(P('Bone'));
+  wrap.rotation.y = Math.atan2(d.x, -d.z); wrap.updateMatrixWorld(true);
+  const box = new T.Box3().setFromObject(wrap), size = box.getSize(new T.Vector3());
+  // the coat: a dark saddle, grey sides, a cream belly and chest, darker paws, a dark nose, a stripe of moss along the back
+  const hip = P('Bone'), head = P('Bone003');
+  gltf.scene.traverse(o => {
+    if (!o.isMesh) return;
+    o.frustumCulled = false;
+    const g = o.geometry, pos = g.attributes.position, nor = g.attributes.normal, n = pos.count, col = new Float32Array(n * 3);
+    const nm = new T.Matrix3().getNormalMatrix(o.matrixWorld), v = new T.Vector3(), w = new T.Vector3(), c = new T.Color();
+    for (let i = 0; i < n; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld); w.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize();
+      const along = (v.z - hip.z) / (head.z - hip.z), hgt = (v.y - box.min.y) / size.y; // 0 at the hips, 1 at the head
+      c.copy(COAT.side).lerp(COAT.back, Math.max(0, Math.min(1, (w.y - .1) / .6)));
+      if (w.y < -.2 || (along > .75 && along < 1.15 && w.z < -.4 && hgt < .75)) c.lerp(COAT.belly, .85);
+      if (hgt < .12) c.lerp(COAT.paw, .7);
+      if (w.y > .75 && along > .05 && along < .85) c.lerp(COAT.moss, .75);
+      if (along > 1.35) c.lerp(COAT.nose, .8);
+      col.set([c.r, c.g, c.b], i * 3);
+    }
+    g.setAttribute('color', new T.BufferAttribute(col, 3));
+    o.material = new T.MeshLambertMaterial({ vertexColors: true, skinning: !!o.isSkinnedMesh }); // r128 needs skinning set on the material
+  });
+  wolfSrc = { wrap, yaw: wrap.rotation.y, h: size.y, minY: box.min.y };
   return wolfSrc;
 }
 export function makeKitWolf(scale = 1) {
   const g = new T.Group(); g.rotation.order = 'YXZ';
   const body = new T.Group(); g.add(body);
-  const m = cloneSkinned(wolfSrc.scene); body.add(m);
-  const k = 1.45 / wolfSrc.h; // about the same height as the furred wolf
-  m.scale.setScalar(k); m.position.y = -wolfSrc.minY * k;
-  if (wolfSrc.lenAxis === 'x') m.rotation.y = Math.PI / 2; // face -z like everything else (checked by eye: see the side camera)
-  const mixer = new T.AnimationMixer(m);
-  const clip = n => wolfSrc.clips.find(c => new RegExp(n, 'i').test(c.name));
-  const walk = mixer.clipAction(clip('walk') || wolfSrc.clips[0]), idle = clip('idle') ? mixer.clipAction(clip('idle')) : null;
-  walk.play(); if (idle) { idle.play(); idle.weight = 0; }
-  // footfalls for the flowers: the clip has no feet we can find by name, so four markers under the body take turns
-  const feet = [[-.15, -.5], [.15, -.45], [-.15, .45], [.15, .5]].map(([x, z]) => { const o = new T.Object3D(); o.position.set(x, 0, z); body.add(o); return { foot: o }; });
-  let ph = 0, last = 0;
+  const m = cloneSkinned(wolfSrc.wrap.children[0]), k = 1.45 / wolfSrc.h; // about the height of the furred wolf
+  const holder = new T.Group(); holder.rotation.y = wolfSrc.yaw; holder.add(m); holder.scale.setScalar(k); holder.position.y = -wolfSrc.minY * k;
+  body.add(holder); g.updateMatrixWorld(true);
+  const B = n => m.getObjectByName(n);
+  // each bone's rest rotation, and the wolf's side axis (and up axis) expressed in its parent's frame
+  const SIDE = new T.Vector3(1, 0, 0), UP = new T.Vector3(0, 1, 0), q = new T.Quaternion();
+  const rig = {};
+  for (const n of ['Bone', 'Bone001', 'Bone002', 'Bone003', 'Bone004', 'Bone005', 'Bone006', 'Bone007', 'Bone008', 'Bone009', 'Bone010', 'Bone011', 'Bone012', 'Bone013', 'Bone014', 'Bone015', 'Bone016', 'Bone017', 'Bone018', 'Bone019']) {
+    const b = B(n); if (!b) continue;
+    const pw = b.parent.getWorldQuaternion(new T.Quaternion()), gw = g.getWorldQuaternion(new T.Quaternion());
+    const inv = pw.invert().multiply(gw); // group space -> parent space
+    rig[n] = { b, q0: b.quaternion.clone(), side: SIDE.clone().applyQuaternion(inv).normalize(), up: UP.clone().applyQuaternion(inv).normalize() };
+  }
+  const turn = (n, a, sway = 0) => { const r = rig[n]; if (!r) return; r.b.quaternion.copy(r.q0); if (sway) r.b.quaternion.premultiply(q.setFromAxisAngle(r.up, sway)); r.b.quaternion.premultiply(q.setFromAxisAngle(r.side, a)); };
+  // which leg is which: front legs hang off the spine, hind legs off the hips; left or right from where they sit
+  const xOf = n => B(n).getWorldPosition(new T.Vector3()).x;
+  const legs = [['Bone014', 1, .45], ['Bone017', 1, .55], ['Bone008', 0, 0], ['Bone011', 0, .1]].map(([top, front, off]) => {
+    const i = +top.slice(4), names = [top, 'Bone' + String(i + 1).padStart(3, '0'), 'Bone' + String(i + 2).padStart(3, '0')];
+    return { names, front, off, side: Math.sign(xOf(top)), foot: B(names[2] + '_end') || B(names[2]), last: 0 };
+  });
+  let ph = Math.random(), tailA = 0;
+  const TAU = Math.PI * 2;
   g.userData = {
-    body, legs: feet, kitWolf: true,
+    body, legs, kitWolf: true,
     anim(dt, v, amp, t, onStep) {
-      walk.timeScale = .6 + v * .32; walk.weight = Math.min(1, v / 1.5); if (idle) idle.weight = 1 - walk.weight;
-      mixer.update(dt);
-      ph += dt * v / (1.6 * g.scale.x); const p = ph % 1, step = Math.floor(p * 4);
-      if (step !== last && onStep) onStep(feet[step]); last = step;
+      ph += dt * Math.max(.35, v) / (1.9 * g.scale.x);
+      const s = Math.sin(ph * TAU);
+      // the spine gathers and stretches; the head stays steady; the tail streams out at speed
+      turn('Bone', Math.sin(ph * TAU + .9) * .07 * amp);
+      turn('Bone001', -s * .12 * amp);
+      turn('Bone002', -.15 * amp + s * .05 * amp);
+      turn('Bone003', .1 * amp - Math.sin(ph * TAU + .9) * .05 * amp);
+      tailA += (-.5 * Math.min(1, amp) - tailA) * Math.min(1, dt * 3);
+      ['Bone004', 'Bone005', 'Bone006', 'Bone007'].forEach((n, i) => turn(n, tailA * (i ? .35 : 1) + .08 * Math.sin(t * 2.4 - i * .7), .15 * Math.sin(t * 3 - i * .6) * (1 - amp * .5)));
+      for (const L of legs) {
+        const p = (ph + L.off) % 1, a = Math.sin(p * TAU), lift = Math.max(0, Math.sin(p * TAU + 1.6));
+        if (L.front) { turn(L.names[0], a * .75 * amp); turn(L.names[1], -lift * .35 * amp + Math.max(0, -a) * .3 * amp); turn(L.names[2], -lift * 1.1 * amp); }
+        else { turn(L.names[0], a * .65 * amp); turn(L.names[1], -lift * .5 * amp); turn(L.names[2], lift * .6 * amp); }
+        if (L.last < .75 && p >= .75 && onStep) onStep(L);
+        L.last = p;
+      }
+      body.position.y = Math.abs(Math.sin(ph * TAU + .6)) * .08 * amp;
     },
   };
   g.scale.setScalar(scale);
