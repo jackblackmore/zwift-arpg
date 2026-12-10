@@ -5,6 +5,8 @@
 import * as T from 'three';
 import seeds from './seeds.js';
 import { smooth, propMat, merge, glowSprite, clamp, lerp } from './common.js';
+import { makeWolf } from './wolfmodel.js';
+let LIGHT = null; // the engine's light and fog uniforms, for the wolf's fur
 
 const q = new URLSearchParams(location.search);
 const GROW = { full: 4000, size: [1, 1.9], width: [26, 46], join: [250, 650, 1150, 1700, 2300, 3000, 3800] };
@@ -30,6 +32,7 @@ function antlers(mat, tipMat) {
 
 function beast(kind, scale = 1) {
   const wolfy = kind === 'wolf' || kind === 'pup';
+  if (wolfy && LIGHT) { const w = makeWolf({ kind, lightU: LIGHT, layers: kind === 'pup' ? 6 : 10 }); w.scale.setScalar(scale); return w; } // the detailed wolf
   const P = {
     stag: { body: 0xefe6d6, leg: 0x6e5a4a, accent: 0xa8d890, len: 1.5, up: .5, low: .6, hipY: 1.05, w: .5, h: .62 },
     fawn: { body: 0xc89a6a, leg: 0x7a5a40, accent: 0xfff2dc, len: 1.0, up: .34, low: .4, hipY: .72, w: .34, h: .42 },
@@ -86,6 +89,7 @@ function beast(kind, scale = 1) {
 
 // Gallop (a rotary bound): hind legs then front legs; the body pitches and bobs. amp 0 = standing, 1 = full stride.
 function animate(b, dt, v, amp, t, onStep) {
+  if (b.userData.anim) return b.userData.anim(dt, v, amp, t, onStep);
   const u = b.userData, P = u.P, stride = (P.up + P.low) * 2.6 * b.scale.x;
   u.ph += dt * Math.max(.4, v) / stride;
   const TAU = Math.PI * 2;
@@ -114,6 +118,7 @@ function spiritWorld(kind) {
     cam: { back: 5.5, up: 2.6, side: 4.6, look: 14, lookUp: .4 }, // a three-quarter chase view, so the animal reads as an animal
 
     build(ctx) {
+      LIGHT = ctx.lightU;
       const base = seeds.build.call(this, ctx); // the land, the growing trees and flowers (its spirit rider is hidden)
       for (const o of ctx.scene.children.slice()) if (o.isGroup || o.isPoints) o.visible = false;
       const W = this;
@@ -133,7 +138,7 @@ function spiritWorld(kind) {
       const joined = [];
       const slots = [[-3, -.6], [3.4, .2], [-5.6, 1], [6, .8], [-2.4, 2.6], [-8, 2.2], [3, 2.8]]; // alongside, not trailing behind the camera
       let note = '', noteT = 0;
-      const glow = glowSprite(isStag ? 0xe8ffd0 : 0xc8ffd8, 3, .45); lead.userData.body.add(glow);
+      const glow = isStag ? glowSprite(0xe8ffd0, 3, .45) : glowSprite(0xc8ffd8, 1.6, .22); lead.userData.body.add(glow); if (!isStag) glow.position.set(0, .5, .1); // the wolf's aura sits above its back, not inside it
       let size = 1;
       return {
         kinds: base.kinds,

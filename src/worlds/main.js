@@ -37,7 +37,7 @@ const { pathX, R } = line;
 const H = (x, s) => W.height(x, s, x - pathX(s), R(s), seed);
 const rideY = s => (W.ride ? W.ride(s, R, seed) : H(pathX(s), s));
 
-const ctx = { T, scene, seed, line, H, rideY, glowLamp: lampL };
+const ctx = { T, scene, seed, line, H, rideY, glowLamp: lampL, lightU: ground.u }; // lightU: the ground's light and fog uniforms, for worlds with their own shaders (the wolf's fur)
 const world = W.build(ctx);
 Object.assign(ground.u.uBloom, { value: W.bloom ? 1 : 0 });
 if (W.bloom) { ground.u.uWidth.value = W.bloom.width; ground.u.uRamp.value = W.bloom.ramp; ground.u.uGlow.value = W.bloom.glow; ground.u.uLead.value = W.bloom.lead || 0; }
@@ -201,6 +201,7 @@ scene.add(shaft);
 // ---------- camera: over the shoulder, a little to the right, looking along the path ----------
 const camPos = new T.Vector3(), camLook = new T.Vector3(); let camInit = false;
 function placeCamera(dt) {
+  if (q.get('cam') === 'side') { cam.position.set(rider.x - 4.5, rider.y + 1.4, -rider.s - .3); cam.lookAt(rider.x, rider.y + .9, -rider.s); return; } // a side-on look at the rider, for checking models
   const portrait = innerWidth < innerHeight, C = W.cam || {};
   const ks = world.camScale || 1; // worlds where the rider grows pull the camera back with it
   const back = (C.back || 7.5) * (portrait ? 1.35 : 1) * ks, up = (C.up || 2.8) * (portrait ? 1.2 : 1) * ks, side = (C.side != null ? C.side : 1.1) * ks;
