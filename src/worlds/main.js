@@ -212,8 +212,23 @@ scene.add(shaft);
 
 // ---------- camera: over the shoulder, a little to the right, looking along the path ----------
 const camPos = new T.Vector3(), camLook = new T.Vector3(); let camInit = false;
+// other views: an orbit around the rider, turning with its heading. yaw 0 = behind, +.5π = its left side, π = in front; pitch up from level; dist in rider sizes.
+// Dragging the screen orbits (and leaves the view on FREE); a pinch or the wheel zooms; the VIEW button (or V) steps through these.
+const VIEWS = [['BEHIND', null], ['SIDE', { yaw: Math.PI / 2, pitch: .12, dist: 6.5 }], ['FRONT', { yaw: Math.PI * .88, pitch: .1, dist: 7 }], ['LOW', { yaw: .35, pitch: .02, dist: 4.5 }], ['HIGH', { yaw: .25, pitch: .75, dist: 16 }], ['FAR', { yaw: -.9, pitch: .3, dist: 22 }]];
+let viewI = Math.max(0, VIEWS.findIndex(v => v[0].toLowerCase() === q.get('cam'))); const orbit = { yaw: 0, pitch: .3, dist: 8 }, orbitGoal = { ...orbit }; let free = false;
+function setView(i) { viewI = i; free = false; const v = VIEWS[i][1]; if (v) Object.assign(orbitGoal, v); }
 function placeCamera(dt) {
-  if (q.get('cam') === 'side') { cam.position.set(rider.x - 4.5, rider.y + 1.4, -rider.s - .3); cam.lookAt(rider.x, rider.y + .9, -rider.s); return; } // a side-on look at the rider, for checking models
+  if (q.get('cam') === 'side' && !VIEWS[viewI][1]) setView(1);
+  if (free || VIEWS[viewI][1]) {
+    const ks = world.camScale || 1, k = Math.min(1, dt * 3);
+    if (!free) for (const n of ['yaw', 'pitch', 'dist']) orbit[n] += (orbitGoal[n] - orbit[n]) * k;
+    const a = rider.yaw + Math.PI + orbit.yaw, d = orbit.dist * ks, ch = Math.cos(orbit.pitch) * d; // heading (fx, fz) = (sin yaw, -cos yaw); "behind" is yaw + π
+    const tx = rider.x, ty = rider.y + .9 * ks, tz = -rider.s;
+    const px = tx + Math.sin(a) * ch, pz = tz - Math.cos(a) * ch;
+    const py = Math.max(ty + Math.sin(orbit.pitch) * d, W.fly ? -1e9 : H(px, -pz) + .6);
+    const tp = V.set(px, py, pz), tl = new T.Vector3(tx, ty, tz), kk = camInit ? 1 - Math.exp(-dt * 6) : 1; camInit = true;
+    camPos.lerp(tp, kk); camLook.lerp(tl, kk); cam.position.copy(camPos); cam.lookAt(camLook); return;
+  }
   const portrait = innerWidth < innerHeight, C = W.cam || {};
   const ks = world.camScale || 1; // worlds where the rider grows pull the camera back with it
   const back = (C.back || 7.5) * (portrait ? 1.35 : 1) * ks, up = (C.up || 2.8) * (portrait ? 1.2 : 1) * ks, side = (C.side != null ? C.side : 1.1) * ks;
@@ -281,6 +296,25 @@ $('auto').onclick = () => { auto.on = !auto.on; auto.eff = +eff.value; syncBtns(
 $('rain').onclick = () => { if (wx.rain) { wx.rain = 0; wx.clear = 0; } else { wx.rain = 1; wx.clear = 0; } syncBtns(); };
 $('tod').onclick = () => { todMode = (Math.max(0, todMode) + 1) % TOD_PRESETS.length; if (TOD_PRESETS[todMode][1] != null) tod = TOD_PRESETS[todMode][1]; syncBtns(); };
 $('info').onclick = () => $('info').classList.toggle('min');
+$('view-btn').onclick = () => { setView(free ? 0 : (viewI + 1) % VIEWS.length); syncBtns(); };
+// drag to look around the rider; pinch or wheel to zoom
+{
+  const el = $('view'), pts = new Map(); let pinch0 = 0, dist0 = 0;
+  el.style.touchAction = 'none';
+  const grab = () => { if (!free) { if (!VIEWS[viewI][1]) Object.assign(orbit, { yaw: 0, pitch: .3, dist: 8 }); free = true; syncBtns(); } };
+  const gap = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  el.addEventListener('pointerdown', e => { pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); el.setPointerCapture(e.pointerId); if (pts.size === 2) { pinch0 = gap(); dist0 = orbit.dist; } });
+  el.addEventListener('pointermove', e => {
+    const p = pts.get(e.pointerId); if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+    grab();
+    if (pts.size === 1) { orbit.yaw -= dx * .008; orbit.pitch = clamp(orbit.pitch + dy * .006, -.05, 1.35); }
+    else if (pts.size === 2 && pinch0) orbit.dist = clamp(dist0 * pinch0 / gap(), 3, 40);
+  });
+  const up = e => { pts.delete(e.pointerId); pinch0 = 0; };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  el.addEventListener('wheel', e => { e.preventDefault(); grab(); orbit.dist = clamp(orbit.dist * Math.exp(e.deltaY * .001), 3, 40); }, { passive: false });
+}
 if (!q.has('t')) setTimeout(() => $('info').classList.add('min'), 9000); // tuck the card away once it's been read
 addEventListener('keydown', e => {
   if (e.key === 'w' || e.key === 'ArrowUp') { auto.on = false; eff.value = Math.min(1.2, +eff.value + .05); syncBtns(); }
@@ -288,6 +322,7 @@ addEventListener('keydown', e => {
   if (e.key === 'a') { auto.on = !auto.on; syncBtns(); }
   if (e.key === 'r') $('rain').onclick();
   if (e.key === 't') $('tod').onclick();
+  if (e.key === 'v') $('view-btn').onclick();
   if (e.key >= '1' && e.key <= String(WORLDS.length)) { q.set('w', WORLDS[+e.key - 1].id); location.search = q; }
 });
 // world options (art kit, model, ...): each a button that cycles its values and reloads with them in the URL
@@ -301,6 +336,7 @@ function syncBtns() {
   $('auto').classList.toggle('on', auto.on); $('auto').textContent = auto.on ? 'AUTO RIDE' : 'MANUAL';
   $('rain').classList.toggle('on', !!wx.rain);
   $('tod').textContent = todMode < 0 ? 'TIME: FIXED' : 'TIME: ' + TOD_PRESETS[todMode][0];
+  $('view-btn').textContent = 'VIEW: ' + (free ? 'FREE' : VIEWS[viewI][0]);
 }
 syncBtns();
 const ZONES = [[.55, 'Easy'], [.75, 'Endurance'], [.87, 'Tempo'], [.95, 'Sweet spot'], [1.05, 'Threshold'], [9, 'Hard']];
