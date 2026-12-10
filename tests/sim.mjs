@@ -1847,8 +1847,8 @@ try {
     await page.close();
   }
   // ---------- World tests (/worlds/): each world generates, rides on (never stalls, stays on its line) and draws without page errors ----------
-  for (const wid of ['lantern', 'seeds', 'flock', 'ship']) {
-    const { page, errors } = await open(`/worlds/?w=${wid}&t=40`);
+  for (const wid of ['stag', 'wolf', 'lantern', 'seeds', 'flock', 'ship']) {
+    const { page, errors } = await open(`/worlds/?w=${wid}&t=40${wid === 'stag' || wid === 'wolf' ? '&grow=3000' : ''}`);
     const ok = await page.waitForFunction(() => window.__worldsReady, { timeout: 30000 }).then(() => true, () => false);
     const r = ok ? await page.evaluate(() => ({ dist: window.__worlds.rider.dist, chunks: window.__worlds.chunks(), y: window.__worlds.rider.y })) : { dist: 0, chunks: 0, y: NaN };
     check(ok && errors.length === 0, `worlds ${wid}: draws with no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
