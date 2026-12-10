@@ -1,0 +1,20 @@
+/* world tests: a quiet HUD, soft and out of the way */
+html,body{margin:0;height:100%;overflow:hidden;background:#1a1d2a;font:13px/1.4 system-ui,sans-serif;color:#f4f1ea}
+#view canvas{display:block}
+#top{position:fixed;top:8px;left:8px;right:8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#top a,#tabs button,#ctl button{background:#0004;color:#f4f1ea;border:1px solid #fff5;border-radius:999px;padding:5px 11px;font:inherit;text-decoration:none;cursor:pointer;backdrop-filter:blur(4px)}
+#tabs{display:flex;gap:4px;flex-wrap:wrap}
+#tabs button.on,#ctl button.on{background:#f4f1eaee;color:#222}
+#info{position:fixed;left:10px;bottom:10px;max-width:min(46ch,58vw);background:#0005;padding:8px 11px;border-radius:12px;backdrop-filter:blur(4px);cursor:pointer}
+#info b{display:block;font-size:15px;letter-spacing:.02em}
+#info i{display:block;font-style:normal;opacity:.85;margin:2px 0 4px}
+#info span{opacity:.75;font-size:12px}
+#info.min span,#info.min i{display:none}
+#weather{position:fixed;top:52px;left:0;right:0;text-align:center;font-size:15px;letter-spacing:.04em;text-shadow:0 1px 6px #0008;pointer-events:none}
+#ctl{position:fixed;right:10px;bottom:10px;background:#0005;padding:8px 11px;border-radius:12px;backdrop-filter:blur(4px);display:flex;flex-direction:column;gap:4px;align-items:flex-end}
+#ctl .row{display:flex;gap:6px;align-items:baseline}
+#watts{font-size:18px}
+#zone{opacity:.8}
+#stat{opacity:.7;font-size:12px}
+#ctl input{width:170px}
+@media (max-width:640px){#info{max-width:calc(100vw - 20px);bottom:auto;top:84px}#info span{display:none}}
