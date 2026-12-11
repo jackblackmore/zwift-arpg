@@ -126,13 +126,13 @@ export function makeKitWolf(scale = 1) {
   const pl = n => { const p = fy(n); return { f: -p.z, y: p.y }; };
   const angOf = (a, b) => Math.atan2(b.f - a.f, -(b.y - a.y));
   const hip = pl('Bone'), chest = pl('Bone001'), ground = Math.min(pl('Bone016').y, pl('Bone010').y);
-  const GAIT = { hind: [['Bone011', 0], ['Bone008', .07]], fore: [['Bone017', .5], ['Bone014', .57]] }; // trailing then leading foot of each pair
+  const GAIT = { hind: [['Bone011', 0], ['Bone008', .14]], fore: [['Bone017', .46], ['Bone014', .62]] }; // trailing then leading foot of each pair, spread out so the feet roll 1-2-3-4 rather than land in pairs
   for (const L of legs) {
     const [a, b, c] = L.names.map(pl);
     Object.assign(L, { j0: a, L1: Math.hypot(b.f - a.f, b.y - a.y), L2: Math.hypot(c.f - b.f, c.y - b.y), A10: angOf(a, b), A20: angOf(b, c), home: c.f });
     L.off = (L.front ? GAIT.fore : GAIT.hind).find(x => x[0] === L.names[0])[1];
   }
-  const STRIDE = 2.4, DUTY = { fore: .3, hind: .32 }; // metres per stride at scale 1; share of the stride each foot is down
+  const STRIDE = 3.6, DUTY = { fore: .34, hind: .36 }; // metres per stride at scale 1; share of the stride each foot is down
   const rot = (P, C, a) => { const c = Math.cos(a), s = Math.sin(a), df = P.f - C.f, dy = P.y - C.y; return { f: C.f + c * df - s * dy, y: C.y + s * df + c * dy }; };
   const ss = x => x * x * (3 - 2 * x);
   let ph = Math.random(), tailA = 0, ampS = 0;
@@ -156,26 +156,33 @@ export function makeKitWolf(scale = 1) {
       body.position.y = bob * unit;
       for (const L of legs) {
         const D = L.front ? DUTY.fore : DUTY.hind, p = (ph - L.off + 1) % 1;
-        const S = STRIDE * D / (2 * unit) * .8 * (.4 + .6 * A); // half the distance the planted foot slides under the body
+        const S = Math.min(.95, STRIDE * D / (2 * unit)) * (.4 + .6 * A); // half the distance the planted foot slides under the body
         // where the shoulder or hip is now
         let J = rot(L.j0, hip, theta); if (L.front) J = rot(J, rot(chest, hip, theta), phi); J.y += bob;
-        let F, u = 0, down = p < D;
-        if (down) { u = p / D; F = { f: L.home + S * (1 - 2 * u), y: ground }; }
+        // two-bone IK, the middle joint bending forward (it does on both legs of this rig): the angles that put the paw at F
+        const ik = F => {
+          const df = F.f - J.f, dy = F.y - J.y, d = Math.min(L.L1 + L.L2 - 1e-3, Math.max(Math.abs(L.L1 - L.L2) + 1e-3, Math.hypot(df, dy)));
+          const base = Math.atan2(df, -dy);
+          const a1 = Math.acos((L.L1 * L.L1 + d * d - L.L2 * L.L2) / (2 * L.L1 * d)), a2 = Math.acos((L.L2 * L.L2 + d * d - L.L1 * L.L1) / (2 * L.L2 * d));
+          return [base + a1, base - a2];
+        };
+        let A1, A2, u = 0; const down = p < D;
+        if (down) { u = p / D; [A1, A2] = ik({ f: L.home + S * (1 - 2 * u), y: ground }); } // planted: the paw stays put while the body passes over it
         else {
+          // swinging, keyed like an animator would: the whole leg swings from where it pushed off to where it will land, while the lower
+          // leg folds back (the paw flicks up behind, at the wrist or the hock) and then straightens to reach out and land
           u = (p - D) / (1 - D);
-          const e = ss(Math.min(1, u * 1.1)); // forward progress, finishing a little early so the foot settles before it lands
-          const H = (L.front ? 1.15 : .95) * (.35 + .65 * A), back = (L.front ? .25 : .55) * Math.sin(Math.PI * Math.min(1, u * 1.6)) * A, reach = (L.front ? .5 : .25) * A * Math.sin(Math.PI * ss(u)) * ss(u);
-          F = { f: L.home - S + 2 * S * e - back + reach, y: ground + H * Math.pow(Math.sin(Math.PI * u), L.front ? 1.4 : 1) * (L.front ? 1 : 1 - .3 * u) };
+          const cl = x => Math.max(0, Math.min(1, x));
+          const [s1, s2] = ik({ f: L.home - S, y: ground }), [l1, l2] = ik({ f: L.home + S, y: ground });
+          const e = ss(cl((u - .08) / .8)), reach = (L.front ? .28 : .12) * A * Math.sin(Math.PI * cl((u - .45) / .55));
+          const fold = (L.front ? 1.5 : 1.0) * A * Math.sin(Math.PI * cl(u / .78)) ** 1.2;
+          A1 = s1 + (l1 - s1) * e + reach + (L.front ? 0 : .25 * fold); // the hind knee comes forward as the hock folds
+          A2 = s2 + (l2 - s2) * e + reach - fold;
         }
-        // two-bone IK, the middle joint bending forward (it does on both legs of this rig)
-        const df = F.f - J.f, dy = F.y - J.y, d = Math.min(L.L1 + L.L2 - 1e-3, Math.max(Math.abs(L.L1 - L.L2) + 1e-3, Math.hypot(df, dy)));
-        const base = Math.atan2(df, -dy);
-        const a1 = Math.acos((L.L1 * L.L1 + d * d - L.L2 * L.L2) / (2 * L.L1 * d)), a2 = Math.acos((L.L2 * L.L2 + d * d - L.L1 * L.L1) / (2 * L.L2 * d));
-        const A1 = base + a1, A2 = base - a2;
         const anc = L.front ? theta + phi : theta;
         turn(L.names[0], A1 - L.A10 - anc);
         turn(L.names[1], (A2 - L.A20) - (A1 - L.A10));
-        const curl = down ? 0 : (L.front ? -1.3 : -.7) * A * Math.sin(Math.PI * Math.min(1, u * 1.2));
+        const curl = down ? 0 : (L.front ? -.6 : -.3) * A * Math.sin(Math.PI * Math.min(1, u / .7)); // folded early in the swing, straight again before it lands
         turn(L.names[2], -(A2 - L.A20) + curl); // keep the paw flat on the ground; curl it while the leg swings
         if (!L.down && down && onStep) onStep(L);
         L.down = down;
