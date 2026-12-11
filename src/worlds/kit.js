@@ -156,7 +156,7 @@ export function makeKitWolf(scale = 1) {
       body.position.y = bob * unit;
       for (const L of legs) {
         const D = L.front ? DUTY.fore : DUTY.hind, p = (ph - L.off + 1) % 1;
-        const S = Math.min(.95, STRIDE * D / (2 * unit)) * (.4 + .6 * A); // half the distance the planted foot slides under the body
+        const S = Math.min(1.25, STRIDE * D / (2 * unit)) * (.4 + .6 * A); // wide, so the swing comes from the hip and shoulder // half the distance the planted foot slides under the body
         // where the shoulder or hip is now
         let J = rot(L.j0, hip, theta); if (L.front) J = rot(J, rot(chest, hip, theta), phi); J.y += bob;
         // two-bone IK, the middle joint bending forward (it does on both legs of this rig): the angles that put the paw at F
@@ -174,15 +174,15 @@ export function makeKitWolf(scale = 1) {
           u = (p - D) / (1 - D);
           const cl = x => Math.max(0, Math.min(1, x));
           const [s1, s2] = ik({ f: L.home - S, y: ground }), [l1, l2] = ik({ f: L.home + S, y: ground });
-          const e = ss(cl((u - .08) / .8)), reach = (L.front ? .28 : .12) * A * Math.sin(Math.PI * cl((u - .45) / .55));
-          const fold = (L.front ? 1.5 : 1.0) * A * Math.sin(Math.PI * cl(u / .78)) ** 1.2;
+          const e = ss(cl((u - .05) / .8)), reach = (L.front ? .38 : .2) * A * Math.sin(Math.PI * cl((u - .4) / .6));
+          const fold = (L.front ? .85 : .55) * A * Math.sin(Math.PI * cl(u / .7)) ** 1.5; // a light fold: the hip and shoulder do the work
           A1 = s1 + (l1 - s1) * e + reach + (L.front ? 0 : .25 * fold); // the hind knee comes forward as the hock folds
           A2 = s2 + (l2 - s2) * e + reach - fold;
         }
         const anc = L.front ? theta + phi : theta;
         turn(L.names[0], A1 - L.A10 - anc);
         turn(L.names[1], (A2 - L.A20) - (A1 - L.A10));
-        const curl = down ? 0 : (L.front ? -.6 : -.3) * A * Math.sin(Math.PI * Math.min(1, u / .7)); // folded early in the swing, straight again before it lands
+        const curl = down ? 0 : (L.front ? -.35 : -.2) * A * Math.sin(Math.PI * Math.min(1, u / .7)); // folded early in the swing, straight again before it lands
         turn(L.names[2], -(A2 - L.A20) + curl); // keep the paw flat on the ground; curl it while the leg swings
         if (!L.down && down && onStep) onStep(L);
         L.down = down;
